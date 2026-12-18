@@ -234,6 +234,10 @@ Mesh pairs where **≥ 50 %** of one mesh lies within 4 vx of another mesh of th
 | PHerc0814 | 20260226110425-auto_grown_20260226110425097_abf | 20250925182632-auto_grown_20250925182632715 | 367.1 | 78.4 | 468 |
 | PHerc0814 | 20260226121302-auto_grown_20260226121302716_abf | 20250926051122-auto_grown_20250926051122829 | 303.6 | 62.7 | 484 |
 
+## Where the overlap is (10 traces >= 25 % coincident)
+![top 10 overlays](top10_overlays.png)
+Red = nodes within 4 vx of an adjacent-winding trace. PHerc0139 w045 and w046 show the same red pattern and the same uncovered region: most likely one sheet traced twice, with one winding label off by one. PHerc1667 w012 is fine speckle across the whole trace, i.e. the trace weaves in and out of its neighbours rather than copying one.
+
 ## Files
 - `patches.csv`: every coincident patch ≥ 2.5 mm² (scroll, volume, segment, winding, neighbour, grid row/col, area, 3D centre in voxels).
 - `fig_coincident_by_winding.png`: coincident % per winding per scroll.

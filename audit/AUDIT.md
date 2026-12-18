@@ -188,11 +188,13 @@ Median over traces: nearest-wrap 15.7 vx, 48 % within 15 vx, coincident 17.0 %.
 | PHerc0814 | 20250804134230 | 19 | 19 | 271.4 | 2402.42 |
 
 ## Dedupe list: unlabelled auto-grown sets
+
+> **Correction (18 Dec, being recomputed):** the shares below credited each whole coincident patch to its majority-nearest mesh. Where one mesh overlaps two others in the same region, that over-credits one pair by 5-15 points. Recomputed pair by pair, 3 PHerc0500P2 entries fall below 50 % (52.7 -> 47.4, 54.7 -> 39.6, 53.6 -> 38.8), so PHerc0500P2 is **19 of 46**, not 22. Every dedupe row is being recomputed pairwise and will replace this list.
 Mesh pairs where **≥ 50 %** of one mesh lies within 4 vx of another mesh of the same volume. Shared area = sum of that pair's coincident patches ≥ 2.5 mm², so it is a lower bound. These are the most likely **duplicate traces** of the same sheet.
 
 - **PHerc0009B: 6 of 18 public meshes are ≥ 50 % duplicates of another mesh.**
 - **PHerc0343P: 0 of 8 public meshes are ≥ 50 % duplicates of another mesh.**
-- **PHerc0500P2: 22 of 46 public meshes are ≥ 50 % duplicates of another mesh.**
+- **PHerc0500P2: 19 of 46 (was 22; see the correction above) public meshes are ≥ 50 % duplicates of another mesh.**
 - **PHerc0814: 8 of 19 public meshes are ≥ 50 % duplicates of another mesh.**
 
 | scroll | mesh (≥ 50 % covered) | duplicated by | shared mm² | % of mesh | mesh area mm² |

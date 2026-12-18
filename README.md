@@ -13,7 +13,7 @@ Surface renders, and 3D-ink predictions viewed around a surface, integrate a sla
 - its ink can show up on the render ("bleed", ghost ink);
 - where two winding traces coincide, the same ink is reported on two windings.
 
-On public PHerc0172 windings, the nearest other wrap sits at a median of only **13-14 voxels**, and **55-63 %** of each surface is within 15 voxels. On interior windings, **5-8 % of each trace coincides with an adjacent one** (the same sheet traced twice). Inside-the-slab is the normal case, so it is worth checking per spot.
+Across the 44 public PHerc0172 windings, the nearest other wrap sits at a median of **13.4 voxels** (8.4-18.6 per trace), and a median **60 %** of each surface is within 15 voxels (28-73 %). A median **7.9 % of each trace coincides with an adjacent one** (1-34 %; see [audit/AUDIT.md](audit/AUDIT.md)). Inside-the-slab is the normal case, so it is worth checking per spot.
 
 ## Install
 ```
@@ -67,13 +67,15 @@ Every row also names the neighbour that shares the most coincident patch area wi
 ```
 ghostkit --batch <folder of one volume's tifxyz segments> --voxel-um 8.64 --out out/dedupe
 ```
-Measured example: the 18 public PHerc0009B segments on volume 20250521125136 (8.64 µm; one mesh per segment, not the `-t2` variants), about 13 min on a laptop CPU. 6 of 18 are flagged, including:
+Measured example: the 18 public PHerc0009B segments on volume 20250521125136 (8.64 µm; one mesh per segment, not the `-t2` variants), about 13 min on a laptop CPU. 3 of 18 are flagged:
 
 | segment | dup_of | dup_pct |
 |---|---|---|
-| 20250511200236 | 20250510172639 | 71.7 |
-| 20250919131352-auto_grown_20250919061352722_inp_hr | 20250919132115-auto_grown_20250919062115592_inp_hr | 68.2 |
-| 20250510172639 | 20250511200236 | 56.2 |
+| 20250511200236 | 20250510172639 | 57.6 |
+| 20250919131352-auto_grown_20250919061352722_inp_hr | 20250919132115-auto_grown_20250919062115592_inp_hr | 55.6 |
+| 20250919124917-auto_grown_20250919054917419_inp_hr | 20250919135433-auto_grown_20250919065433578_inp_hr | 52.0 |
+
+The share is per pair and not symmetric: 20250510172639 v 20250511200236 is 45.3 %, so it is not flagged.
 
 Put one volume's segments per folder. A segment published as two meshes (`…um.tifxyz` and `…um-t2.tifxyz`) would match itself, so keep only one of them.
 ## Self-test output (fresh virtualenv: `pip install` of this repo, numpy 2.0.2, scipy 1.13.1, Python 3.9)

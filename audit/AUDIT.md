@@ -3,20 +3,21 @@
 Generated 18 Dec 2026 with [ghostkit](https://github.com/EconLearn/ghostkit) (public). Data: Vesuvius Challenge open data, CC BY-NC 4.0, bucket `vesuvius-challenge-open-data`, anonymous listing on 18 Dec 2026. Every number below is measured. Reproduce any scroll with `ghostkit --batch <dir of windings>`.
 
 ## Headline
-- Across **116 winding-labelled traces** on 5 scrolls (12656 cm² of traced surface), **1819 cm² (14.4 %) lies within 4 voxels of an adjacent-winding trace** (coincident: the two traces share voxels there).
+- Across **116 winding-labelled traces that have a traced adjacent winding** on 5 scrolls (12656 cm² of traced-mesh area; some sheets are published in two versions, so some surface is counted twice), **1819 cm² (14.4 %) lies within 4 voxels of an adjacent-winding trace** (coincident: the two traces share voxels there).
 - That coincident area falls into **4638 patches ≥ 2.5 mm²**; the largest is **32.5 cm²** (PHerc0139 w045 v 20260325000000-w046_20260325).
 - **10 traces have ≥ 25 % of their area coincident** with an adjacent winding. These are the best candidates for a sheet traced twice, or for a winding label off by one: PHerc1667 w012 (86 %), PHerc0139 w045 (85 %), PHerc0139 w046 (84 %), PHerc0139 w042 (62 %), PHerc0139 w041 (59 %), PHerc0172 w076 (34 %), PHercParis4 w126 (31 %), PHerc0172 w075 (27 %)….
 - Coincident ≠ wrong: windings do touch where the scroll is crushed. A large coincident patch means the two traces sample the **same voxels**, so ink rendered there cannot be assigned to one winding from the render alone. Check those regions before using them for winding-specific work.
 
+- **Not covered:** 46 more winding-labelled meshes on these volumes have no traced adjacent winding and are not in the per-winding tables: 44 PHercParis4 multi-winding block meshes (`w010-027`, `w028-037` … `w113-115`, `w046-052_jordi`, `w053-058_jordi`) and PHerc1667 w018 and w023.
 ## Method
-- One canonical volume per scroll (the same traces are re-projected on several scans; listed below). For each winding-labelled trace, the neighbours are the traces of the adjacent windings (w±1; w±2 where only every second winding is traced: PHercParis4, PHerc1447).
+- One canonical volume per scroll (the same traces are re-projected on several scans; listed below). For each winding-labelled trace, the neighbours are the traces of the adjacent windings (w±1; w±2 for PHerc1447, where only every second winding is traced, and for PHercParis4, where each mesh spans two windings (`w116-117`, `w118-119` …), so the adjacent wrap is w±2 in the label).
 - Per node: 3D distance to the nearest neighbour-trace point (neighbour mesh densified 4×, KD-tree; ghostkit `dense_tree`). Area per node = measured node spacing² × voxel size².
 - **coincident** = distance ≤ 4 vx; **patch** = 8-connected coincident nodes with area ≥ 2.5 mm²; the patch centre is the mean 3D position (level-0 voxels of that volume). Distances are in voxels of the listed volume (µm column).
-- Unlabelled sets (auto-grown / z-range segments without winding numbers) are reported separately as all-pairs overlap within one volume: there, coincident = overlapping (duplicate) traces.
-- Some segments publish two meshes (`…um.tifxyz` and `…um-t2.tifxyz`): all 38 segments of PHerc0139, all 46 of PHerc0500P2, and 7 of the 19 in PHerc0814. **For those segments the `-t2` mesh was audited** (verified by re-measuring each variant's area against the stored results). Every other segment, and every segment of the other scrolls, has a single mesh, and that mesh was audited. A segment is never compared with its own other variant, so those pairs do not inflate the duplicate counts. The plain and `-t2` meshes differ by 1-5 % in area on the segments checked. Flags close to their thresholds (PHerc0139 w027 at 25.8 % v the 25 % line; per-pair dedupe shares at 51-52 % and 49.1 % v the 50 % line) could cross on the plain meshes; the numbers here are exact for the variant audited.
+- Unlabelled sets (auto-grown / z-range segments without winding numbers) are reported separately, for the scrolls with no winding labels, as all-pairs overlap within one volume (unlabelled segments on the volumes of the labelled scrolls are not audited): there, coincident = overlapping (duplicate) traces.
+- Some segments publish two meshes (`…um.tifxyz` and `…um-t2.tifxyz`): all 38 segments of PHerc0139, all 46 of PHerc0500P2, and 7 of the 19 in PHerc0814. **For those segments the `-t2` mesh was audited** (verified by re-measuring each variant's area against the stored results). Every other segment, and every segment of the other scrolls, has a single mesh, and that mesh was audited. A segment is never compared with its own other variant, so those pairs do not inflate the duplicate counts. The plain and `-t2` meshes differ by 1-5 % in area on the segments checked. Flags close to their thresholds (PHerc0139 w027 at 25.8 % v the 25 % line; per-pair dedupe shares at 53-56 % (PHerc0814 `…121302716_abf` 53.2 %, PHerc0500P2 `_00440` 55.7 %) and 47.4 % (PHerc0500P2 `_00354`; 45.5 % on the plain mesh) are `-t2` meshes and could cross on the plain mesh. The PHerc0814 and PHerc0009B dedupe shares at 49-52 % are single meshes, so the variant cannot move them, but they are still close to the line. The numbers here are exact for the variant audited.
 - Limits: the metric is geometric only, with no CT or ink. Neighbours closer than ~3 vx at a single spot can be fit noise; persistent patches are not. The mesh rim is included.
 
-## Inventory (public tifxyz meshes, 18 Dec)
+## Inventory (public tifxyz meshes of the scrolls audited here, 18 Dec)
 | scroll | meshes | distinct windings | volumes |
 |---|---|---|---|
 | PHerc0139 | 530 | 37 | 10 |
@@ -180,17 +181,18 @@ Median over traces: nearest-wrap 15.7 vx, 48 % within 15 vx, coincident 17.0 %.
 | w128 | 415.69 | 11.9 | 58.4 | 82.44 | 19.83 | 224 | 1110.24 |
 
 ## Unlabelled sets (no winding numbers): all-pairs overlap within one volume
-| scroll | volume | traces | traces with any overlap | overlap cm² (sum) | largest overlap patch mm² |
-|---|---|---|---|---|---|
-| PHerc0009B | 20250521125136 | 18 | 18 | 137.0 | 1719.81 |
-| PHerc0343P | 20250521134555 | 8 | 8 | 1.2 | 7.03 |
-| PHerc0500P2 | 20250820143440 | 46 | 46 | 151.2 | 833.46 |
-| PHerc0814 | 20250804134230 | 19 | 19 | 271.4 | 2402.42 |
+| scroll | volume | traces | traces with a coincident node | traces with a patch ≥ 2.5 mm² | overlap cm² (sum, counted on both traces of a pair) | largest overlap patch mm² |
+|---|---|---|---|---|---|---|
+| PHerc0009B | 20250521125136 | 18 | 18 | 16 | 137.0 | 1719.81 |
+| PHerc0343P | 20250521134555 | 8 | 8 | 6 | 1.2 | 7.03 |
+| PHerc0500P2 | 20250820143440 | 46 | 46 | 41 | 151.2 | 833.46 |
+| PHerc0814 | 20250804134230 | 19 | 19 | 19 | 271.4 | 2402.42 |
 
 ## Dedupe list: unlabelled auto-grown sets (per-pair shares)
 Mesh pairs where **≥ 50 %** of one mesh lies within 4 vx of **one other single mesh** of the same volume. Each pair is measured on its own: a's nodes against b only; shared area = a's coincident patches ≥ 2.5 mm² against b, divided by a's area. These are the most likely **duplicate traces** of the same sheet.
+Where a mesh has a second partner within 1 point (5 pairs, e.g. PHerc0500P2 `_00275`: 97.0 % v `_00377`, 96.8 % v `_00506`), it is a three-way duplicate and the single name under "duplicated by" is arbitrary.
 Meshes: the `-t2` variant where a segment publishes one (the variant the rest of this audit used), otherwise the single mesh.
-*Correction (18 Dec): an earlier version credited coincident patches found against all neighbours to the nearest one. Where a mesh touches two meshes in one region, that overstated a pair by up to ~15 points. This section replaces it; per-scroll counts are compared below.*
+*Correction (18 Dec): an earlier version credited coincident patches found against all neighbours to the nearest one. Where a mesh touches two meshes in one region, that overstated a pair by up to ~24 points. This section replaces it; per-scroll counts are compared below.*
 
 - **PHerc0500P2: 19 of 46 public meshes are ≥ 50 % duplicates of another single mesh** (meshes: 46 t2; earlier version: 22).
 - **PHerc0814: 8 of 19 public meshes are ≥ 50 % duplicates of another single mesh** (meshes: 12 single, 7 t2; earlier version: 8).
@@ -232,7 +234,7 @@ Meshes: the `-t2` variant where a segment publishes one (the variant the rest of
 
 ## Where the overlap is (10 traces >= 25 % coincident)
 ![top 10 overlays](top10_overlays.png)
-Red = nodes within 4 vx of an adjacent-winding trace. PHerc0139 w045 and w046 show the same red pattern and the same uncovered region: most likely one sheet traced twice, with one winding label off by one. PHerc1667 w012 is fine speckle across the whole trace, i.e. the trace weaves in and out of its neighbours rather than copying one.
+Red = nodes within 4 vx of an adjacent-winding trace. PHerc0139 w045 and w046 show the same red pattern and the same uncovered region: most likely one sheet traced twice, with one winding label off by one. PHerc1667 w012 lies within 4 vx of the merged w011 trace over one 25 cm² patch (86 % of w012; median distance 2.6 vx): most likely the same sheet traced twice (w012 and the merged w011). The grey inside it is small holes in that one patch.
 ## Files
 - `patches.csv`: every coincident patch ≥ 2.5 mm² (scroll, volume, segment, winding, neighbour, grid row/col, area, 3D centre in voxels).
 - `fig_coincident_by_winding.png`: coincident % per winding per scroll.

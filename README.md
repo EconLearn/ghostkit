@@ -1,5 +1,7 @@
 # ghostkit
 
+[![CI](https://github.com/EconLearn/ghostkit/actions/workflows/ci.yml/badge.svg)](https://github.com/EconLearn/ghostkit/actions/workflows/ci.yml)
+
 **Find the neighbouring wraps that can leak into a scroll-surface render, and the places where one sheet was traced twice.**
 
 ghostkit takes a traced surface (tifxyz) and its neighbouring windings. It measures how close the other wraps lie at every point, decides whether a close neighbour is real or just two fits crossing, and shows the same 3D spot on each wrap side by side. CPU only; it runs in seconds.

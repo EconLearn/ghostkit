@@ -15,28 +15,58 @@ On public PHerc0172 windings, the nearest other wrap sits at a median of only **
 
 ## Install
 ```
-git clone <this repo> ghostkit && cd ghostkit
+pip install git+https://github.com/EconLearn/ghostkit            # gives the `ghostkit` command
+pip install "ghostkit[ct] @ git+https://github.com/EconLearn/ghostkit"   # + numcodecs, for compressed CT volumes
+```
+Or from a clone (`python3 ghostkit.py ...` keeps working):
+```
+git clone https://github.com/EconLearn/ghostkit && cd ghostkit
 python3 -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt          # numpy, scipy, Pillow
-pip install numcodecs                    # optional: only for compressed CT volumes (same-spot crops)
+pip install -r requirements.txt          # numpy, scipy, Pillow (+ numcodecs, optional)
 ```
 
 ## Quick start (public data, ~25 MB of meshes)
 ```
-python3 fetch_demo.py                                        # downloads 7 public tifxyz meshes into ./data
-python3 selftest.py data/PHerc1447_w060                      # known-answer check, prints SELFTEST PASS
+python3 fetch_demo.py                     # 7 public tifxyz meshes into ./data/<scroll>/<scroll>_wNNN
+python3 -m selftest data/PHerc1447/PHerc1447_w060      # known-answer check (or: python3 selftest.py ...)
 
 # PHerc1447 w060 against its neighbouring windings, with same-spot CT crops (raw uint8 zarr)
-python3 ghostkit.py --target data/PHerc1447_w060 --neighbours data/PHerc1447_w058 data/PHerc1447_w062 \
+ghostkit --target data/PHerc1447/PHerc1447_w060 --neighbours data/PHerc1447/PHerc1447_w058 data/PHerc1447/PHerc1447_w062 \
   --out out/1447_w060 --spots 152,228 114,150 \
   --ct https://vesuvius-challenge-open-data.s3.amazonaws.com/PHerc1447/volumes/20250521151220-8.640um-1.2m-116keV-masked.zarr --level 1
 
 # PHerc0172 w064: duplicate-trace / contact patches (this CT volume is blosc-compressed: needs numcodecs)
-python3 ghostkit.py --target data/PHerc0172_w064 --neighbours data/PHerc0172_w063 data/PHerc0172_w065 \
+ghostkit --target data/PHerc0172/PHerc0172_w064 --neighbours data/PHerc0172/PHerc0172_w063 data/PHerc0172/PHerc0172_w065 \
   --out out/0172_w064 --spots 427,115 \
   --ct https://vesuvius-challenge-open-data.s3.amazonaws.com/PHerc0172/volumes/20241024131838-7.910um-53keV-masked.zarr --level 1
 ```
-Measured runtimes on a laptop CPU: distance map 1-5 s per ~100 cm2 surface; 11-12 s with CT crops (13-25 chunks streamed into memory, nothing written to disk). These commands were run from a fresh copy in a clean virtualenv (numpy 2.0.2, scipy 1.13.1, numcodecs 0.12.1, Python 3.9).
+Measured runtimes on a laptop CPU: distance map 1-5 s per ~100 cm2 surface; 11-12 s with CT crops (13-25 chunks streamed into memory, nothing written to disk).
+
+## Batch: a whole directory of windings
+Point `--batch` at a directory holding one scroll's tifxyz windings named `*wNNN*`. Each winding is compared with the windings at ±1 (or ±2 when the scroll publishes only every other winding). Folders without winding labels are compared with every surface whose bounding box overlaps.
+```
+ghostkit --batch data/PHerc0172 --voxel-um 7.91 --out out/batch_0172
+```
+It writes `batch.csv` / `batch.md` (one row per surface: neighbours, area, nearest-wrap median, % within 15 vx, coincident cm2 / %, number of patches >= 2.5 mm2, largest patch) and `patches.csv` (every coincident patch: centroid row / col / xyz, area, which neighbour). "Coincident" = the nearest neighbour within 4 vx; a patch = 8-connected coincident nodes.
+Output on the demo data (measured: 15.8 s, peak memory 2.5 GB):
+
+| segment | winding | neighbours | area_cm2 | nearest_median_vx | pct_within15 | coinc_cm2 | coinc_pct | n_patches | largest_mm2 |
+|---|---|---|---|---|---|---|---|---|---|
+| PHerc0172_w063 | 63 | 64 | 102.94 | 19.7 | 28.7 | 2.004 | 1.95 | 19 | 38.55 |
+| PHerc0172_w064 | 64 | 63 65 | 114.85 | 14.3 | 55.0 | 6.062 | 5.28 | 46 | 62.53 |
+| PHerc0172_w065 | 65 | 64 66 | 113.87 | 13.4 | 62.7 | 8.835 | 7.76 | 64 | 98.53 |
+| PHerc0172_w066 | 66 | 65 | 113.66 | 16.5 | 40.9 | 4.915 | 4.32 | 41 | 53.39 |
+
+w063 and w066 sit at the edges of this 4-winding demo, so they are compared with one side only (lower bounds). With all of 0172's public windings present, their other neighbours are included too.
+
+## Self-test output (fresh virtualenv: `pip install` of this repo, numpy 2.0.2, scipy 1.13.1, Python 3.9)
+```
+shift  +0 vx: measured signed median -0.01, |err| p90 0.28 vx -> PASS
+shift  +4 vx: measured signed median +3.99, |err| p90 0.29 vx -> PASS
+shift +12 vx: measured signed median +11.99, |err| p90 0.32 vx -> PASS
+shift -12 vx: measured signed median -12.00, |err| p90 0.31 vx -> PASS
+SELFTEST PASS
+```
 
 ## What it outputs (in `--out`)
 1. **`dist_map.png` / `dist_map.npz`**: per surface node, the 3D distance to the nearest neighbour wrap (`dist_vx`), the SIGNED offset along the surface normal (`signed_vx`), and which neighbour it was. The report gives the share of the surface within 10 / 15 voxels.
@@ -72,7 +102,7 @@ Measured runtimes on a laptop CPU: distance map 1-5 s per ~100 cm2 surface; 11-1
 | w065 | w064, w066 | 13.4 vx | 63 % | 8.83 cm2 (7.8 %) | 66 | 97 mm2 |
 | w066 | w065 | 16.5 vx | 41 % | 4.90 cm2 (4.3 %) | 42 | 51 mm2 |
 
-The edge windings w063 and w066 were tested against one side only, so their figures are lower bounds.
+The edge windings w063 and w066 were tested against one side only, so their figures are lower bounds. (`--batch` reproduces this table; small differences in patch counts come from 8-connected patches and areas from the measured node spacing.)
 Fig. 3 shows one CONTACT spot on w064 (w063 at −0.5 vx, spread 1.5 vx over ±1 mm): the target and w063 crops are nearly identical CT, while w065 (36 vx away) is a different sheet.
 
 ![contact crops](figures/fig3_0172_w064_contact_crops.png)

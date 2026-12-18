@@ -36,7 +36,7 @@ def normals(G):
 
 def dense_tree(G, V, k=4):
     Gd = np.stack([zoom(np.where(V, G[..., i], 0), k, order=1) for i in range(3)], -1); Vd = zoom(V.astype(np.uint8), k, order=0) > 0
-    P = Gd[Vd]; return cKDTree(P), P, np.argwhere(Vd) / k
+    P = Gd[Vd].astype(np.float32); return cKDTree(P), P, np.argwhere(Vd) / k
 
 def node_spacing(G, V):
     dx = np.linalg.norm(np.diff(G, axis=1), axis=-1)[V[:, 1:] & V[:, :-1]]; dy = np.linalg.norm(np.diff(G, axis=0), axis=-1)[V[1:] & V[:-1]]
@@ -76,11 +76,104 @@ def crop_on(G, V, rc, half_nodes, up=8):
     vm = map_coordinates(V.astype(float), [R.clip(0, G.shape[0] - 1), C.clip(0, G.shape[1] - 1)], order=0) > 0.5
     return P, ok & vm
 
+def _is_tifxyz(d):
+    return all(os.path.exists(os.path.join(d, f)) for f in ('x.tif', 'y.tif', 'z.tif'))
+
+def _winding(name):
+    import re
+    m = re.search(r'(?:^|[^a-z])w(\d{2,4})(?:[^0-9]|$)', name.lower()); return int(m.group(1)) if m else None
+
+def _bbox(G, V):
+    P = G[V]; return P.min(0), P.max(0)
+
+def batch(root, out, voxel_um=None, contact_vx=4.0, near_vx=15.0, min_patch_mm2=2.5, pad_vx=30.0):
+    """Per-surface neighbour / duplicate-trace table for every tifxyz folder directly under `root`.
+
+    Neighbours: if every folder name carries a winding label (wNNN), each winding is compared with the windings at
+    +-step, where step = 1 if any two labels are consecutive, else 2 (some scrolls publish every other winding).
+    Otherwise every other surface whose bounding box overlaps (padded by `pad_vx`) is a neighbour.
+    coincident = nearest neighbour <= contact_vx; patch = 8-connected coincident nodes >= min_patch_mm2.
+    Writes out/batch.csv, out/batch.md (one row per surface) and out/patches.csv (one row per patch); returns the rows.
+    """
+    import collections, csv
+    from scipy.ndimage import label
+    dirs = sorted(d for d in (os.path.join(root, n) for n in os.listdir(root)) if _is_tifxyz(d))
+    if len(dirs) < 2: raise SystemExit(f'--batch needs >= 2 tifxyz folders in {root}, found {len(dirs)}')
+    names = [os.path.basename(d) for d in dirs]; W = {n: _winding(n) for n in names}
+    wind = all(w is not None for w in W.values())
+    if wind:
+        import re
+        prefixes = {re.split(r'(?i)w\d{2,4}', n)[0] for n in names}
+        if len(prefixes) > 1: raise SystemExit(f'--batch: {root} mixes surface sets {sorted(prefixes)}; put one scroll / volume per directory')
+    ws = sorted(set(W.values())) if wind else []
+    step = 1 if wind and any(w + 1 in ws for w in ws) else 2
+    def um_for(n):
+        if voxel_um: return voxel_um
+        m = json.load(open(os.path.join(root, n, 'meta.json')))
+        u = m.get('voxelsize') or m.get('voxel_size_um') or 0
+        if not u: raise SystemExit('voxel size unknown: pass --voxel-um (e.g. 7.91, 8.64, 9.362)')
+        return float(u)
+    M = {n: load(os.path.join(root, n)) for n in names}
+    BB = {n: (M[n][0][M[n][1]].min(0), M[n][0][M[n][1]].max(0)) for n in names}
+    order = sorted(names, key=lambda n: W[n]) if wind else names
+    trees, rows, patches = {}, [], []
+    def tree(n):
+        if n not in trees: trees[n] = dense_tree(*M[n])
+        return trees[n]
+    for s in order:
+        G, V = M[s]
+        if wind:
+            nb = [t for t in order if W[t] in (W[s] - step, W[s] + step)]
+            for t in list(trees):                       # windings below the current window are never needed again
+                if W[t] < W[s] - step: del trees[t]
+        else:
+            lo, hi = BB[s][0] - pad_vx, BB[s][1] + pad_vx
+            nb = [t for t in names if t != s and np.all(BB[t][1] >= lo) and np.all(BB[t][0] <= hi)]
+        if not nb or V.sum() < 50:
+            rows.append(dict(segment=s, winding=W[s], neighbours='', note='no neighbour' if not nb else 'too small')); continue
+        P = G[V]; D = np.full(G.shape[:2], np.inf); Wi = np.full(G.shape[:2], -1)
+        for i, t in enumerate(nb):
+            d, _ = tree(t)[0].query(P); dd = np.full(G.shape[:2], np.inf); dd[V] = d; b = dd < D; D[b] = dd[b]; Wi[b] = i
+        um = um_for(s); sc, sr = node_spacing(G, V); cell_mm2 = sc * sr * (um * 1e-3) ** 2
+        v = D[V]; fin = np.isfinite(v); co = (D <= contact_vx) & V; lab, n = label(co, structure=np.ones((3, 3)))
+        plist = []
+        for k in range(1, n + 1):
+            m = lab == k; a = m.sum() * cell_mm2
+            if a < min_patch_mm2: continue
+            rr, cc = np.argwhere(m).mean(0); xyz = G[m].mean(0); nbi = collections.Counter(Wi[m]).most_common(1)[0][0]
+            plist.append(dict(segment=s, winding=W[s], row=round(float(rr), 1), col=round(float(cc), 1), area_mm2=round(float(a), 2),
+                              x=round(float(xyz[0]), 1), y=round(float(xyz[1]), 1), z=round(float(xyz[2]), 1), neighbour=nb[nbi]))
+        plist.sort(key=lambda p: -p['area_mm2']); patches += plist
+        rows.append(dict(segment=s, winding=W[s], neighbours=' '.join(str(W[t]) if wind else t for t in nb),
+                         area_cm2=round(V.sum() * cell_mm2 / 100, 2), node_vx=f'{sc:.1f}x{sr:.1f}',
+                         nearest_median_vx=round(float(np.median(v[fin])), 1) if fin.any() else '',
+                         pct_within15=round(float(np.mean(v <= near_vx) * 100), 1), coinc_cm2=round(float(co.sum() * cell_mm2 / 100), 3),
+                         coinc_pct=round(float(co.sum() / V.sum() * 100), 2), n_patches=len(plist), largest_mm2=plist[0]['area_mm2'] if plist else 0.0, note=''))
+        r = rows[-1]; print(f"{s}: median {r['nearest_median_vx']} vx, <=15 {r['pct_within15']} %, coincident {r['coinc_cm2']} cm2 ({r['coinc_pct']} %), patches {r['n_patches']}, largest {r['largest_mm2']} mm2", flush=True)
+    os.makedirs(out, exist_ok=True)
+    cols = ['segment', 'winding', 'neighbours', 'area_cm2', 'node_vx', 'nearest_median_vx', 'pct_within15', 'coinc_cm2', 'coinc_pct', 'n_patches', 'largest_mm2', 'note']
+    with open(os.path.join(out, 'batch.csv'), 'w', newline='') as f:
+        w = csv.DictWriter(f, cols, extrasaction='ignore'); w.writeheader(); w.writerows(rows)
+    pc = ['segment', 'winding', 'row', 'col', 'area_mm2', 'x', 'y', 'z', 'neighbour']
+    with open(os.path.join(out, 'patches.csv'), 'w', newline='') as f:
+        w = csv.DictWriter(f, pc); w.writeheader(); w.writerows(patches)
+    with open(os.path.join(out, 'batch.md'), 'w') as f:
+        f.write(f"neighbours: {'windings at +-%d' % step if wind else 'bbox overlap (+%g vx)' % pad_vx}; coincident = nearest neighbour <= {contact_vx:g} vx; "
+                f"patch = 8-connected coincident nodes >= {min_patch_mm2:g} mm2\n\n| " + ' | '.join(cols) + ' |\n|' + '---|' * len(cols) + '\n')
+        for r in rows: f.write('| ' + ' | '.join(str(r.get(c, '')) for c in cols) + ' |\n')
+    return rows
+
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('--target', required=True); ap.add_argument('--neighbours', nargs='+', required=True)
+    ap = argparse.ArgumentParser(description='Neighbour-wrap ghost / duplicate-trace check for tifxyz surfaces.')
+    ap.add_argument('--target'); ap.add_argument('--neighbours', nargs='+')
     ap.add_argument('--out', required=True); ap.add_argument('--spots', nargs='*', default=[]); ap.add_argument('--grid', type=int, default=5)
     ap.add_argument('--ct'); ap.add_argument('--level', type=int, default=1); ap.add_argument('--crop_nodes', type=int, default=12)
-    a = ap.parse_args(); os.makedirs(a.out, exist_ok=True); t0 = time.time()
+    ap.add_argument('--batch', metavar='DIR', help='table for every tifxyz folder in DIR (adjacent windings by wNNN name, else bbox overlap)')
+    ap.add_argument('--voxel-um', type=float, help='voxel size in um for areas (batch mode), if meta.json lacks it')
+    a = ap.parse_args()
+    if a.batch: batch(a.batch, a.out, a.voxel_um); return
+    if not (a.target and a.neighbours): ap.error('--target and --neighbours are required (or use --batch DIR)')
+    os.makedirs(a.out, exist_ok=True); t0 = time.time()
     G, V = load(a.target); N = normals(G); sp = node_spacing(G, V); P = G[V]
     NB = {os.path.basename(d.rstrip('/')): load(d) for d in a.neighbours}; T = {k: dense_tree(*v) for k, v in NB.items()}
     D = np.full(G.shape[:2], np.inf); S = np.full(G.shape[:2], np.nan); which = np.full(G.shape[:2], -1)

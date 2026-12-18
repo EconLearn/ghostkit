@@ -1,4 +1,4 @@
-"""Download the public demo meshes (tifxyz, ~25 MB total) from the Vesuvius Challenge open-data bucket into ./data/.
+"""Download the public demo meshes (tifxyz, ~25 MB total) from the Vesuvius Challenge open-data bucket into ./data/<scroll>/ (one folder per scroll, as --batch expects).
 Data: Vesuvius Challenge open data (CC BY-NC 4.0), https://vesuvius-challenge-open-data.s3.amazonaws.com
 """
 import os, urllib.request
@@ -13,7 +13,7 @@ MESHES = {
     'PHerc0172_w066': '/PHerc0172/segments/20251110110112-w066_20251110110112608_flatboi/mesh/20251110110112-on-20241024131838-7.91um.tifxyz',
 }
 for name, path in MESHES.items():
-    d = os.path.join('data', name); os.makedirs(d, exist_ok=True)
+    d = os.path.join('data', name.split('_')[0], name); os.makedirs(d, exist_ok=True)   # data/<scroll>/<scroll>_wNNN
     for f in ('meta.json', 'x.tif', 'y.tif', 'z.tif'):
         dst = os.path.join(d, f)
         if not os.path.exists(dst):

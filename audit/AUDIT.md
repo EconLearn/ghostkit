@@ -13,7 +13,7 @@ Generated 18 Dec 2026 with [ghostkit](https://github.com/EconLearn/ghostkit) (pu
 - Per node: 3D distance to the nearest neighbour-trace point (neighbour mesh densified 4×, KD-tree; ghostkit `dense_tree`). Area per node = measured node spacing² × voxel size².
 - **coincident** = distance ≤ 4 vx; **patch** = 8-connected coincident nodes with area ≥ 2.5 mm²; the patch centre is the mean 3D position (level-0 voxels of that volume). Distances are in voxels of the listed volume (µm column).
 - Unlabelled sets (auto-grown / z-range segments without winding numbers) are reported separately as all-pairs overlap within one volume: there, coincident = overlapping (duplicate) traces.
-- Some segments publish two meshes (`…um.tifxyz` and `…um-t2.tifxyz`): all 38 segments of PHerc0139, all 46 of PHerc0500P2, and 7 of the 19 in PHerc0814. **For those segments the `-t2` mesh was audited** (verified by re-measuring each variant's area against the stored results); every other segment has a single mesh, and that mesh was audited. A segment is never compared with its own other variant. The two variants differ by 1-5 % in area on the segments checked (e.g. PHerc0500P2 `…_00371`: 85.9 % coincident on the plain mesh v 87.7 % on `-t2`), so on those three scrolls figures near a threshold (PHerc0139 w027 at 25.8 % against the 25 % list; dedupe pairs at 51-55 % against 50 %) could move across it on the plain meshes; the numbers here are exact for the `-t2` meshes.
+- Some segments publish two meshes (`…um.tifxyz` and `…um-t2.tifxyz`): all 38 segments of PHerc0139, all 46 of PHerc0500P2, and 7 of the 19 in PHerc0814. **For those segments the `-t2` mesh was audited** (verified by re-measuring each variant's area against the stored results). Every other segment, and every segment of the other scrolls, has a single mesh, and that mesh was audited. A segment is never compared with its own other variant, so those pairs do not inflate the duplicate counts. The plain and `-t2` meshes differ by 1-5 % in area on the segments checked. Flags close to their thresholds (PHerc0139 w027 at 25.8 % v the 25 % line; per-pair dedupe shares at 51-52 % and 49.1 % v the 50 % line) could cross on the plain meshes; the numbers here are exact for the variant audited.
 - Limits: the metric is geometric only, with no CT or ink. Neighbours closer than ~3 vx at a single spot can be fit noise; persistent patches are not. The mesh rim is included.
 
 ## Inventory (public tifxyz meshes, 18 Dec)
@@ -187,59 +187,52 @@ Median over traces: nearest-wrap 15.7 vx, 48 % within 15 vx, coincident 17.0 %.
 | PHerc0500P2 | 20250820143440 | 46 | 46 | 151.2 | 833.46 |
 | PHerc0814 | 20250804134230 | 19 | 19 | 271.4 | 2402.42 |
 
-## Dedupe list: unlabelled auto-grown sets
+## Dedupe list: unlabelled auto-grown sets (per-pair shares)
+Mesh pairs where **≥ 50 %** of one mesh lies within 4 vx of **one other single mesh** of the same volume. Each pair is measured on its own: a's nodes against b only; shared area = a's coincident patches ≥ 2.5 mm² against b, divided by a's area. These are the most likely **duplicate traces** of the same sheet.
+Meshes: the `-t2` variant where a segment publishes one (the variant the rest of this audit used), otherwise the single mesh.
+*Correction (18 Dec): an earlier version credited coincident patches found against all neighbours to the nearest one. Where a mesh touches two meshes in one region, that overstated a pair by up to ~15 points. This section replaces it; per-scroll counts are compared below.*
 
-> **Correction (18 Dec, being recomputed):** the shares below credited each whole coincident patch to its majority-nearest mesh. Where one mesh overlaps two others in the same region, that over-credits one pair by 5-15 points. Recomputed pair by pair, 3 PHerc0500P2 entries fall below 50 % (52.7 -> 47.4, 54.7 -> 39.6, 53.6 -> 38.8), so PHerc0500P2 is **19 of 46**, not 22. Every dedupe row is being recomputed pairwise and will replace this list.
-Mesh pairs where **≥ 50 %** of one mesh lies within 4 vx of another mesh of the same volume. Shared area = sum of that pair's coincident patches ≥ 2.5 mm², so it is a lower bound. These are the most likely **duplicate traces** of the same sheet.
-
-- **PHerc0009B: 6 of 18 public meshes are ≥ 50 % duplicates of another mesh.**
-- **PHerc0343P: 0 of 8 public meshes are ≥ 50 % duplicates of another mesh.**
-- **PHerc0500P2: 19 of 46 (was 22; see the correction above) public meshes are ≥ 50 % duplicates of another mesh.**
-- **PHerc0814: 8 of 19 public meshes are ≥ 50 % duplicates of another mesh.**
+- **PHerc0500P2: 19 of 46 public meshes are ≥ 50 % duplicates of another single mesh** (meshes: 46 t2; earlier version: 22).
+- **PHerc0814: 8 of 19 public meshes are ≥ 50 % duplicates of another single mesh** (meshes: 12 single, 7 t2; earlier version: 8).
+- **PHerc0009B: 3 of 18 public meshes are ≥ 50 % duplicates of another single mesh** (meshes: 18 single; earlier version: 6).
+- **PHerc0343P: 0 of 8 public meshes are ≥ 50 % duplicates of another single mesh** (meshes: 8 single; earlier version: 0).
 
 | scroll | mesh (≥ 50 % covered) | duplicated by | shared mm² | % of mesh | mesh area mm² |
 |---|---|---|---|---|---|
-| PHerc0009B | 20250919131352-auto_grown_20250919061352722_inp_hr | 20250919132115-auto_grown_20250919062115592_inp_hr | 1719.8 | 68.1 | 2524 |
-| PHerc0009B | 20250919132115-auto_grown_20250919062115592_inp_hr | 20250919131352-auto_grown_20250919061352722_inp_hr | 1484.0 | 51.5 | 2882 |
-| PHerc0009B | 20250919135433-auto_grown_20250919065433578_inp_hr | 20250919124917-auto_grown_20250919054917419_inp_hr | 1465.1 | 52.9 | 2768 |
-| PHerc0009B | 20250919124917-auto_grown_20250919054917419_inp_hr | 20250919135433-auto_grown_20250919065433578_inp_hr | 824.5 | 53.2 | 1551 |
-| PHerc0009B | 20250510172639 | 20250511200236 | 817.3 | 56.2 | 1455 |
-| PHerc0009B | 20250511200236 | 20250510172639 | 816.2 | 71.7 | 1139 |
-| PHerc0500P2 | 20250716055231-z_dbg_gen_00473_inp_hr | 20250611132918-z_dbg_gen_00302_inp_hr | 833.5 | 90.1 | 925 |
-| PHerc0500P2 | 20250611170257-z_dbg_gen_00308_inp_hr | 20250611132918-z_dbg_gen_00302_inp_hr | 828.5 | 71.4 | 1161 |
-| PHerc0500P2 | 20250611132918-z_dbg_gen_00302_inp_hr | 20250716055231-z_dbg_gen_00473_inp_hr | 807.8 | 93.5 | 864 |
-| PHerc0500P2 | 20250716055230-z_dbg_gen_00377_inp_hr | 20250611173014-z_dbg_gen_00506_inp_hr | 789.0 | 77.3 | 1021 |
-| PHerc0500P2 | 20250716055236-z_dbg_gen_00356_inp_hr | 20250611134135-z_dbg_gen_00331_inp_hr | 755.5 | 89.7 | 842 |
-| PHerc0500P2 | 20250611173014-z_dbg_gen_00506_inp_hr | 20250716055230-z_dbg_gen_00377_inp_hr | 755.1 | 87.5 | 863 |
-| PHerc0500P2 | 20250611134135-z_dbg_gen_00331_inp_hr | 20250716055236-z_dbg_gen_00356_inp_hr | 752.2 | 88.6 | 849 |
-| PHerc0500P2 | 20250611171318-z_dbg_gen_00440_inp_hr | 20250611153346-z_dbg_gen_00286_inp_hr | 673.5 | 70.3 | 958 |
-| PHerc0500P2 | 20250611172135-z_dbg_gen_00346_inp_hr | 20250716055232-z_dbg_gen_00505_inp_hr | 650.9 | 74.8 | 870 |
-| PHerc0500P2 | 20250825181934-3 | 20250611173014-z_dbg_gen_00506_inp_hr | 642.6 | 70.9 | 906 |
-| PHerc0500P2 | 20250716055232-z_dbg_gen_00505_inp_hr | 20250611172135-z_dbg_gen_00346_inp_hr | 637.9 | 75.0 | 850 |
-| PHerc0500P2 | 20250611153346-z_dbg_gen_00286_inp_hr | 20250611171318-z_dbg_gen_00440_inp_hr | 566.2 | 72.7 | 779 |
-| PHerc0500P2 | 20250609204953-z_dbg_gen_00612 | 20250716055230-z_dbg_gen_00377_inp_hr | 538.0 | 95.6 | 563 |
-| PHerc0500P2 | 20250611171745-z_dbg_gen_00225_inp_hr | 20250716055229-z_dbg_gen_00371_inp_hr | 517.0 | 88.7 | 583 |
-| PHerc0500P2 | 20250611154256-z_dbg_gen_00354_inp_hr | 20250611132918-z_dbg_gen_00302_inp_hr | 514.2 | 52.7 | 975 |
-| PHerc0500P2 | 20250716055229-z_dbg_gen_00371_inp_hr | 20250611171745-z_dbg_gen_00225_inp_hr | 490.0 | 87.7 | 559 |
-| PHerc0500P2 | 20250716055233-z_dbg_gen_00565_inp_hr | 20250611153346-z_dbg_gen_00286_inp_hr | 469.6 | 54.7 | 858 |
-| PHerc0500P2 | 20250611133823-z_dbg_gen_00130_inp_hr | 20250716055236-z_dbg_gen_00356_inp_hr | 445.6 | 92.8 | 480 |
-| PHerc0500P2 | 20250611153347-z_dbg_gen_00105_inp_hr | 20250611153346-z_dbg_gen_00286_inp_hr | 414.1 | 90.0 | 460 |
-| PHerc0500P2 | 20250611161023-z_dbg_gen_00205_inp_hr | 20250611133823-z_dbg_gen_00130_inp_hr | 366.7 | 97.3 | 377 |
-| PHerc0500P2 | 20250611153340-z_dbg_gen_00275 | 20250716055230-z_dbg_gen_00377_inp_hr | 326.3 | 99.5 | 328 |
-| PHerc0500P2 | 20250919184431-0500P2-wrap04_0919 | 20250611153346-z_dbg_gen_00286_inp_hr | 45.0 | 53.6 | 84 |
-| PHerc0814 | 20250925204843-auto_grown_20250925204843950 | 20250926165636-auto_trace_20250926165636789 | 2554.9 | 54.5 | 4690 |
-| PHerc0814 | 20250925182632-auto_grown_20250925182632715 | 20250928235953-auto_grown_20250928235953722 | 2538.7 | 76.2 | 3332 |
-| PHerc0814 | 20250926165636-auto_trace_20250926165636789 | 20250925204843-auto_grown_20250925204843950 | 2401.8 | 55.1 | 4361 |
-| PHerc0814 | 20250925222237-auto_grown_20250925222237459 | 20251001060526-auto_grown_20251001060526760 | 925.1 | 51.3 | 1803 |
-| PHerc0814 | 20250928235954-auto_grown_20250928235953722_copy | 20250928235953-auto_grown_20250928235953722 | 437.9 | 93.4 | 469 |
-| PHerc0814 | 20260226113324-auto_grown_20260226113324624_abf | 20250925182632-auto_grown_20250925182632715 | 417.1 | 86.7 | 481 |
-| PHerc0814 | 20260226110425-auto_grown_20260226110425097_abf | 20250925182632-auto_grown_20250925182632715 | 367.1 | 78.4 | 468 |
-| PHerc0814 | 20260226121302-auto_grown_20260226121302716_abf | 20250926051122-auto_grown_20250926051122829 | 303.6 | 62.7 | 484 |
+| PHerc0500P2 | 20250611153340-z_dbg_gen_00275 | 20250716055230-z_dbg_gen_00377_inp_hr | 317.7 | 97.0 | 328 |
+| PHerc0500P2 | 20250611161023-z_dbg_gen_00205_inp_hr | 20250716055236-z_dbg_gen_00356_inp_hr | 337.3 | 89.5 | 377 |
+| PHerc0500P2 | 20250609204953-z_dbg_gen_00612 | 20250716055230-z_dbg_gen_00377_inp_hr | 499.6 | 88.7 | 563 |
+| PHerc0500P2 | 20250611133823-z_dbg_gen_00130_inp_hr | 20250716055236-z_dbg_gen_00356_inp_hr | 402.5 | 83.9 | 480 |
+| PHerc0500P2 | 20250716055229-z_dbg_gen_00371_inp_hr | 20250611171745-z_dbg_gen_00225_inp_hr | 464.6 | 83.2 | 559 |
+| PHerc0500P2 | 20250611171745-z_dbg_gen_00225_inp_hr | 20250716055229-z_dbg_gen_00371_inp_hr | 473.8 | 81.2 | 583 |
+| PHerc0500P2 | 20250611132918-z_dbg_gen_00302_inp_hr | 20250716055231-z_dbg_gen_00473_inp_hr | 700.2 | 81.0 | 864 |
+| PHerc0500P2 | 20250716055236-z_dbg_gen_00356_inp_hr | 20250611134135-z_dbg_gen_00331_inp_hr | 670.4 | 79.6 | 842 |
+| PHerc0500P2 | 20250611134135-z_dbg_gen_00331_inp_hr | 20250716055236-z_dbg_gen_00356_inp_hr | 666.6 | 78.5 | 849 |
+| PHerc0500P2 | 20250611153347-z_dbg_gen_00105_inp_hr | 20250611171318-z_dbg_gen_00440_inp_hr | 351.1 | 76.4 | 460 |
+| PHerc0500P2 | 20250716055231-z_dbg_gen_00473_inp_hr | 20250611132918-z_dbg_gen_00302_inp_hr | 701.2 | 75.8 | 925 |
+| PHerc0500P2 | 20250611173014-z_dbg_gen_00506_inp_hr | 20250716055230-z_dbg_gen_00377_inp_hr | 646.3 | 74.9 | 863 |
+| PHerc0500P2 | 20250716055232-z_dbg_gen_00505_inp_hr | 20250611172135-z_dbg_gen_00346_inp_hr | 568.5 | 66.8 | 850 |
+| PHerc0500P2 | 20250611172135-z_dbg_gen_00346_inp_hr | 20250716055232-z_dbg_gen_00505_inp_hr | 566.8 | 65.1 | 870 |
+| PHerc0500P2 | 20250716055230-z_dbg_gen_00377_inp_hr | 20250611173014-z_dbg_gen_00506_inp_hr | 639.6 | 62.6 | 1021 |
+| PHerc0500P2 | 20250611170257-z_dbg_gen_00308_inp_hr | 20250611132918-z_dbg_gen_00302_inp_hr | 714.8 | 61.5 | 1162 |
+| PHerc0500P2 | 20250611153346-z_dbg_gen_00286_inp_hr | 20250611171318-z_dbg_gen_00440_inp_hr | 463.1 | 59.5 | 779 |
+| PHerc0500P2 | 20250825181934-3 | 20250716055230-z_dbg_gen_00377_inp_hr | 521.9 | 57.6 | 906 |
+| PHerc0500P2 | 20250611171318-z_dbg_gen_00440_inp_hr | 20250611153346-z_dbg_gen_00286_inp_hr | 533.1 | 55.7 | 958 |
+| PHerc0814 | 20250928235954-auto_grown_20250928235953722_copy | 20250928235953-auto_grown_20250928235953722 | 417.5 | 88.9 | 470 |
+| PHerc0814 | 20260226113324-auto_grown_20260226113324624_abf | 20250925182632-auto_grown_20250925182632715 | 384.9 | 80.1 | 481 |
+| PHerc0814 | 20260226110425-auto_grown_20260226110425097_abf | 20250925182632-auto_grown_20250925182632715 | 344.9 | 73.8 | 468 |
+| PHerc0814 | 20250925182632-auto_grown_20250925182632715 | 20250928235953-auto_grown_20250928235953722 | 2246.6 | 67.4 | 3332 |
+| PHerc0814 | 20250926165636-auto_trace_20250926165636789 | 20250925204843-auto_grown_20250925204843950 | 2392.0 | 54.8 | 4361 |
+| PHerc0814 | 20260226121302-auto_grown_20260226121302716_abf | 20250926051122-auto_grown_20250926051122829 | 257.6 | 53.2 | 484 |
+| PHerc0814 | 20250925204843-auto_grown_20250925204843950 | 20250926165636-auto_trace_20250926165636789 | 2443.4 | 52.1 | 4690 |
+| PHerc0814 | 20250925222237-auto_grown_20250925222237459 | 20251001060526-auto_grown_20251001060526760 | 918.7 | 51.0 | 1803 |
+| PHerc0009B | 20250511200236 | 20250510172639 | 656.5 | 57.6 | 1139 |
+| PHerc0009B | 20250919131352-auto_grown_20250919061352722_inp_hr | 20250919132115-auto_grown_20250919062115592_inp_hr | 1403.8 | 55.6 | 2524 |
+| PHerc0009B | 20250919124917-auto_grown_20250919054917419_inp_hr | 20250919135433-auto_grown_20250919065433578_inp_hr | 805.7 | 52.0 | 1551 |
 
 ## Where the overlap is (10 traces >= 25 % coincident)
 ![top 10 overlays](top10_overlays.png)
 Red = nodes within 4 vx of an adjacent-winding trace. PHerc0139 w045 and w046 show the same red pattern and the same uncovered region: most likely one sheet traced twice, with one winding label off by one. PHerc1667 w012 is fine speckle across the whole trace, i.e. the trace weaves in and out of its neighbours rather than copying one.
-
 ## Files
 - `patches.csv`: every coincident patch ≥ 2.5 mm² (scroll, volume, segment, winding, neighbour, grid row/col, area, 3D centre in voxels).
 - `fig_coincident_by_winding.png`: coincident % per winding per scroll.

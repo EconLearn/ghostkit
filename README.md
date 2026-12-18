@@ -122,6 +122,9 @@ Fig. 3 shows one CONTACT spot on w064 (w063 at −0.5 vx, spread 1.5 vx over ±1
 
 ![contact crops](figures/fig3_0172_w064_contact_crops.png)
 
+## Public-mesh audit (18 Dec 2026)
+ghostkit run over every winding-labelled public trace (116 traces, 5 scrolls): **14.4 % of the traced area lies within 4 voxels of an adjacent-winding trace**, and 10 traces are at least 25 % coincident with a neighbour. The auto-grown sets also contain many near-duplicate meshes. Full tables, the per-patch CSV and a figure: [audit/AUDIT.md](audit/AUDIT.md).
+
 ## Limits
 - It only sees neighbours that have been traced. An untraced wrap inside the slab is invisible to it.
 - The crops are raw CT, to show geometry; they are not ink predictions.

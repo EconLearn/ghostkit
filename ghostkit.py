@@ -86,14 +86,17 @@ def _winding(name):
 def _bbox(G, V):
     P = G[V]; return P.min(0), P.max(0)
 
-def batch(root, out, voxel_um=None, contact_vx=4.0, near_vx=15.0, min_patch_mm2=2.5, pad_vx=30.0):
+def batch(root, out, voxel_um=None, contact_vx=4.0, near_vx=15.0, min_patch_mm2=2.5, pad_vx=30.0, dup_flag_pct=50.0):
     """Per-surface neighbour / duplicate-trace table for every tifxyz folder directly under `root`.
 
     Neighbours: if every folder name carries a winding label (wNNN), each winding is compared with the windings at
     +-step, where step = 1 if any two labels are consecutive, else 2 (some scrolls publish every other winding).
     Otherwise every other surface whose bounding box overlaps (padded by `pad_vx`) is a neighbour.
     coincident = nearest neighbour <= contact_vx; patch = 8-connected coincident nodes >= min_patch_mm2.
-    Writes out/batch.csv, out/batch.md (one row per surface) and out/patches.csv (one row per patch); returns the rows.
+    Duplicates: per surface, dup_of = the neighbour sharing the most coincident patch area, dup_pct = that area / the surface's
+    area (a lower bound, from patches >= min_patch_mm2), dup_flag = 'DUP' at >= dup_flag_pct (default 50 %): likely the same
+    sheet traced twice. Writes out/batch.csv, out/batch.md (one row per surface), out/patches.csv (one row per patch) and
+    out/duplicates.csv (flagged surfaces); returns the rows.
     """
     import collections, csv
     from scipy.ndimage import label
@@ -144,16 +147,26 @@ def batch(root, out, voxel_um=None, contact_vx=4.0, near_vx=15.0, min_patch_mm2=
             plist.append(dict(segment=s, winding=W[s], row=round(float(rr), 1), col=round(float(cc), 1), area_mm2=round(float(a), 2),
                               x=round(float(xyz[0]), 1), y=round(float(xyz[1]), 1), z=round(float(xyz[2]), 1), neighbour=nb[nbi]))
         plist.sort(key=lambda p: -p['area_mm2']); patches += plist
+        shared = collections.Counter()
+        for pp in plist: shared[pp['neighbour']] += pp['area_mm2']      # coincident patch area per neighbour (lower bound)
+        area_mm2 = V.sum() * cell_mm2
+        dup_of, dup_mm2 = shared.most_common(1)[0] if shared else ('', 0.0)
+        dup_pct = round(100 * dup_mm2 / area_mm2, 1) if area_mm2 else 0.0
         rows.append(dict(segment=s, winding=W[s], neighbours=' '.join(str(W[t]) if wind else t for t in nb),
                          area_cm2=round(V.sum() * cell_mm2 / 100, 2), node_vx=f'{sc:.1f}x{sr:.1f}',
                          nearest_median_vx=round(float(np.median(v[fin])), 1) if fin.any() else '',
                          pct_within15=round(float(np.mean(v <= near_vx) * 100), 1), coinc_cm2=round(float(co.sum() * cell_mm2 / 100), 3),
-                         coinc_pct=round(float(co.sum() / V.sum() * 100), 2), n_patches=len(plist), largest_mm2=plist[0]['area_mm2'] if plist else 0.0, note=''))
+                         coinc_pct=round(float(co.sum() / V.sum() * 100), 2), n_patches=len(plist), largest_mm2=plist[0]['area_mm2'] if plist else 0.0,
+                         dup_of=dup_of, dup_shared_mm2=round(dup_mm2, 1), dup_pct=dup_pct, dup_flag='DUP' if dup_pct >= dup_flag_pct else '', note=''))
         r = rows[-1]; print(f"{s}: median {r['nearest_median_vx']} vx, <=15 {r['pct_within15']} %, coincident {r['coinc_cm2']} cm2 ({r['coinc_pct']} %), patches {r['n_patches']}, largest {r['largest_mm2']} mm2", flush=True)
     os.makedirs(out, exist_ok=True)
-    cols = ['segment', 'winding', 'neighbours', 'area_cm2', 'node_vx', 'nearest_median_vx', 'pct_within15', 'coinc_cm2', 'coinc_pct', 'n_patches', 'largest_mm2', 'note']
+    cols = ['segment', 'winding', 'neighbours', 'area_cm2', 'node_vx', 'nearest_median_vx', 'pct_within15', 'coinc_cm2', 'coinc_pct', 'n_patches', 'largest_mm2', 'dup_of', 'dup_shared_mm2', 'dup_pct', 'dup_flag', 'note']
     with open(os.path.join(out, 'batch.csv'), 'w', newline='') as f:
         w = csv.DictWriter(f, cols, extrasaction='ignore'); w.writeheader(); w.writerows(rows)
+    dups = [r for r in rows if r.get('dup_flag')]
+    with open(os.path.join(out, 'duplicates.csv'), 'w', newline='') as f:
+        w = csv.DictWriter(f, ['segment', 'dup_of', 'dup_shared_mm2', 'dup_pct', 'area_cm2'], extrasaction='ignore'); w.writeheader(); w.writerows(dups)
+    print(f"{len(dups)} of {len(rows)} surfaces are >= {dup_flag_pct:g} % duplicates of another (dup_flag = DUP)", flush=True)
     pc = ['segment', 'winding', 'row', 'col', 'area_mm2', 'x', 'y', 'z', 'neighbour']
     with open(os.path.join(out, 'patches.csv'), 'w', newline='') as f:
         w = csv.DictWriter(f, pc); w.writeheader(); w.writerows(patches)

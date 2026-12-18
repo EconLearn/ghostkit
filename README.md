@@ -59,6 +59,21 @@ Output on the demo data (measured: 15.8 s, peak memory 2.5 GB):
 
 w063 and w066 sit at the edges of this 4-winding demo, so they are compared with one side only (lower bounds). With all of 0172's public windings present, their other neighbours are included too.
 
+
+### Duplicate traces (`dup_of`, `dup_pct`, `dup_flag`)
+Every row also names the neighbour that shares the most coincident patch area with that surface (`dup_of`), that area (`dup_shared_mm2`), and its share of the surface's area (`dup_pct`). It is a lower bound, because it counts only patches of at least 2.5 mm2. **`dup_flag = DUP` means at least 50 % of the surface lies within 4 vx of one other surface: very likely the same sheet traced twice.** Flagged surfaces are also listed in `duplicates.csv`. This is most useful on folders of unlabelled auto-grown segments of one volume, which are compared all-pairs:
+```
+ghostkit --batch <folder of one volume's tifxyz segments> --voxel-um 8.64 --out out/dedupe
+```
+Measured example: the 18 public PHerc0009B segments on volume 20250521125136 (8.64 µm; one mesh per segment, not the `-t2` variants), about 13 min on a laptop CPU. 6 of 18 are flagged, including:
+
+| segment | dup_of | dup_pct |
+|---|---|---|
+| 20250511200236 | 20250510172639 | 71.7 |
+| 20250919131352-auto_grown_20250919061352722_inp_hr | 20250919132115-auto_grown_20250919062115592_inp_hr | 68.2 |
+| 20250510172639 | 20250511200236 | 56.2 |
+
+Put one volume's segments per folder. A segment published as two meshes (`…um.tifxyz` and `…um-t2.tifxyz`) would match itself, so keep only one of them.
 ## Self-test output (fresh virtualenv: `pip install` of this repo, numpy 2.0.2, scipy 1.13.1, Python 3.9)
 ```
 shift  +0 vx: measured signed median -0.01, |err| p90 0.28 vx -> PASS

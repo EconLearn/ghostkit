@@ -93,8 +93,8 @@ def batch(root, out, voxel_um=None, contact_vx=4.0, near_vx=15.0, min_patch_mm2=
     +-step, where step = 1 if any two labels are consecutive, else 2 (some scrolls publish every other winding).
     Otherwise every other surface whose bounding box overlaps (padded by `pad_vx`) is a neighbour.
     coincident = nearest neighbour <= contact_vx; patch = 8-connected coincident nodes >= min_patch_mm2.
-    Duplicates: per surface, dup_of = the neighbour sharing the most coincident patch area, dup_pct = that area / the surface's
-    area (a lower bound, from patches >= min_patch_mm2), dup_flag = 'DUP' at >= dup_flag_pct (default 50 %): likely the same
+    Duplicates (per pair): for each neighbour b alone, the surface's coincident patches (>= min_patch_mm2) with b are summed;
+    dup_of = the b with the largest share, dup_pct = that area / the surface's area (a lower bound), dup_flag = 'DUP' at >= dup_flag_pct (default 50 %): likely the same
     sheet traced twice. Writes out/batch.csv, out/batch.md (one row per surface), out/patches.csv (one row per patch) and
     out/duplicates.csv (flagged surfaces); returns the rows.
     """
@@ -135,8 +135,10 @@ def batch(root, out, voxel_um=None, contact_vx=4.0, near_vx=15.0, min_patch_mm2=
         if not nb or V.sum() < 50:
             rows.append(dict(segment=s, winding=W[s], neighbours='', note='no neighbour' if not nb else 'too small')); continue
         P = G[V]; D = np.full(G.shape[:2], np.inf); Wi = np.full(G.shape[:2], -1)
+        pair_masks = {}
         for i, t in enumerate(nb):
             d, _ = tree(t)[0].query(P); dd = np.full(G.shape[:2], np.inf); dd[V] = d; b = dd < D; D[b] = dd[b]; Wi[b] = i
+            pair_masks[t] = (dd <= contact_vx) & V          # coincident with THIS neighbour only (per-pair duplicate share)
         um = um_for(s); sc, sr = node_spacing(G, V); cell_mm2 = sc * sr * (um * 1e-3) ** 2
         v = D[V]; fin = np.isfinite(v); co = (D <= contact_vx) & V; lab, n = label(co, structure=np.ones((3, 3)))
         plist = []
@@ -147,8 +149,12 @@ def batch(root, out, voxel_um=None, contact_vx=4.0, near_vx=15.0, min_patch_mm2=
             plist.append(dict(segment=s, winding=W[s], row=round(float(rr), 1), col=round(float(cc), 1), area_mm2=round(float(a), 2),
                               x=round(float(xyz[0]), 1), y=round(float(xyz[1]), 1), z=round(float(xyz[2]), 1), neighbour=nb[nbi]))
         plist.sort(key=lambda p: -p['area_mm2']); patches += plist
-        shared = collections.Counter()
-        for pp in plist: shared[pp['neighbour']] += pp['area_mm2']      # coincident patch area per neighbour (lower bound)
+        shared = collections.Counter()                     # per pair: a's patches (>= min_patch_mm2) coincident with b alone
+        for t, pm in pair_masks.items():
+            lab_t, n_t = label(pm, structure=np.ones((3, 3)))
+            if n_t:
+                sizes = np.bincount(lab_t.ravel())[1:] * cell_mm2
+                shared[t] = float(sizes[sizes >= min_patch_mm2].sum())
         area_mm2 = V.sum() * cell_mm2
         dup_of, dup_mm2 = shared.most_common(1)[0] if shared else ('', 0.0)
         dup_pct = round(100 * dup_mm2 / area_mm2, 1) if area_mm2 else 0.0

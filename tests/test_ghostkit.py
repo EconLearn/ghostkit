@@ -82,3 +82,21 @@ def test_batch_refuses_mixed_sets(tmp_path):
     write_tifxyz(tmp_path / "mix" / "B_w002", G + 14.0 * ghostkit.normals(G))
     with pytest.raises(SystemExit):
         ghostkit.batch(str(tmp_path / "mix"), str(tmp_path / "o"), voxel_um=8.0)
+
+
+def test_dup_share_is_per_pair_not_per_region(tmp_path):
+    """One mesh touching two others in the same region must not credit the union to one pair."""
+    G = curved_sheet(rows=60, cols=80)
+    N = ghostkit.normals(G)
+    root = tmp_path / "set"
+    write_tifxyz(root / "a", G)                       # the mesh under test
+    left = G[:, :40] + 1.0 * N[:, :40]                # b: covers the left half of a, 1 vx away
+    right = G[:, 30:] - 1.0 * N[:, 30:]               # c: covers the right part of a, 1 vx away (overlaps b's region)
+    write_tifxyz(root / "b", left)
+    write_tifxyz(root / "c", right)
+    rows = {r["segment"]: r for r in ghostkit.batch(str(root), str(tmp_path / "out"), voxel_um=8.0)}
+    a = rows["a"]
+    # coincident with the UNION is ~100 %, but no single neighbour covers more than its own part of a
+    assert a["coinc_pct"] > 95
+    assert 40 <= a["dup_pct"] <= 70, a["dup_pct"]
+    assert a["dup_of"] == "c"                          # c covers cols 30-79 (50 of 80), b cols 0-39 (40 of 80)

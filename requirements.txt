@@ -1,0 +1,5 @@
+numpy
+scipy
+Pillow
+# optional, only for compressed CT volumes (same-spot crops):
+# numcodecs

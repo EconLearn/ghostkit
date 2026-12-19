@@ -95,7 +95,8 @@ SELFTEST PASS
    - **CONTACT**: |median| < 6 voxels. The two surfaces share voxels here; similar renders prove nothing about which wrap the ink belongs to. Over a whole region, this means one sheet traced as two windings.
    - **STABLE**: a real neighbour at a steady offset (p10-p90 spread ≤ 0.5 × |median|). Compare its render at the same spot.
    - **WOBBLY**: the offset swings (fit noise or curvature). Check the neighbour's own render at that spot before believing either way.
-3. **`spot_<i>.png`**: raw CT sampled on each surface at the 3D-nearest point to the spot (~4 mm crops), if `--ct` is given.
+3. **`mask_no_contact.tif`** (with `--mask-contact-vx T`): uint8 on the same grid as `x.tif`; 255 where the node is valid and no other trace is within T voxels, 0 elsewhere. Use it as a tifxyz `mask.tif` to leave coincident regions out of renders or training labels.
+4. **`spot_<i>.png`**: raw CT sampled on each surface at the 3D-nearest point to the spot (~4 mm crops), if `--ct` is given.
 
 ## Known-answer self-test
 `selftest.py` builds synthetic neighbours by shifting the target along its own normal by a known amount, then checks that ghostkit recovers it (mesh rim excluded). Measured on PHerc1447 w060:

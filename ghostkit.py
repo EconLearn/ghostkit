@@ -189,6 +189,7 @@ def main():
     ap.add_argument('--ct'); ap.add_argument('--level', type=int, default=1); ap.add_argument('--crop_nodes', type=int, default=12)
     ap.add_argument('--batch', metavar='DIR', help='table for every tifxyz folder in DIR (adjacent windings by wNNN name, else bbox overlap)')
     ap.add_argument('--voxel-um', type=float, help='voxel size in um for areas (batch mode), if meta.json lacks it')
+    ap.add_argument('--mask-contact-vx', type=float, metavar='T', help='also write mask_no_contact.tif: 255 where the node is valid and no other trace is within T voxels, else 0 (same grid as x.tif, so it can serve as a tifxyz mask.tif that excludes coincident regions)')
     a = ap.parse_args()
     if a.batch: batch(a.batch, a.out, a.voxel_um); return
     if not (a.target and a.neighbours): ap.error('--target and --neighbours are required (or use --batch DIR)')
@@ -203,6 +204,10 @@ def main():
                      f'nearest neighbour: median {np.median(v):.1f} vx; share <= 10 vx {np.mean(v <= 10):.2f}, <= 15 vx {np.mean(v <= 15):.2f}']
     np.savez_compressed(f'{a.out}/dist_map.npz', dist_vx=D.astype(np.float32), signed_vx=S.astype(np.float32), nearest=which, neighbours=list(NB))
     img = np.clip(D / 40 * 255, 0, 255); img[~V] = 0; Image.fromarray(img.astype(np.uint8)).resize((G.shape[1] * 3, G.shape[0] * 3), Image.NEAREST).save(f'{a.out}/dist_map.png')
+    if a.mask_contact_vx is not None:
+        M = (V & ~(D <= a.mask_contact_vx)).astype(np.uint8) * 255
+        Image.fromarray(M).save(f'{a.out}/mask_no_contact.tif')
+        print(f'mask_no_contact.tif: {int((M > 0).sum())} of {int(V.sum())} valid nodes kept ({100 * (1 - (M > 0).sum() / max(V.sum(), 1)):.1f} % within {a.mask_contact_vx:g} vx of another trace)')
     ct = CT(a.ct, a.level) if a.ct else None
     F = ImageFont.load_default()
     for fp in ('/System/Library/Fonts/Supplemental/Arial.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 'C:/Windows/Fonts/arial.ttf'):

@@ -100,3 +100,22 @@ def test_dup_share_is_per_pair_not_per_region(tmp_path):
     assert a["coinc_pct"] > 95
     assert 40 <= a["dup_pct"] <= 70, a["dup_pct"]
     assert a["dup_of"] == "c"                          # c covers cols 30-79 (50 of 80), b cols 0-39 (40 of 80)
+
+
+def test_mask_no_contact(tmp_path):
+    """--mask-contact-vx T: 255 on valid nodes with no other trace within T vx, 0 where a neighbour touches or the node is invalid."""
+    G = curved_sheet()
+    N = ghostkit.normals(G)
+    Gt = G.copy()
+    Gt[50:, :, 2] = -1                                        # invalid rows on the target
+    Gn = G + 1.0 * N                                          # a neighbour 1 vx away ...
+    Gn[:, 40:, 2] = -1                                        # ... only over columns 0-39
+    write_tifxyz(tmp_path / "t", Gt)
+    write_tifxyz(tmp_path / "n", Gn)
+    subprocess.run([sys.executable, "-m", "ghostkit", "--target", str(tmp_path / "t"), "--neighbours", str(tmp_path / "n"),
+                    "--out", str(tmp_path / "o"), "--mask-contact-vx", "4"], check=True, capture_output=True)
+    M = np.array(Image.open(tmp_path / "o" / "mask_no_contact.tif"))
+    assert M.dtype == np.uint8 and M.shape == G.shape[:2]
+    assert (M[5:45, 5:35] == 0).all()                         # touched by the neighbour
+    assert (M[5:45, 45:75] == 255).all()                      # no neighbour within 4 vx
+    assert (M[50:] == 0).all()                                # invalid target nodes

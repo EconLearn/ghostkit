@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ghostkit"
-version = "0.2.0"
+version = "0.3.0"
 description = "Find neighbouring wraps that can leak into a scroll-surface render, and duplicate winding traces (tifxyz)."
 readme = "README.md"
 license = {text = "MIT"}

@@ -31,10 +31,9 @@ def test_recovers_known_normal_shift(tmp_path, shift):
     write_tifxyz(tmp_path / "t", G)
     write_tifxyz(tmp_path / "n", G + shift * ghostkit.normals(G))
     Gt, Vt = ghostkit.load(str(tmp_path / "t"))
-    tree, Q, _ = ghostkit.dense_tree(*ghostkit.load(str(tmp_path / "n")))
     P = Gt[Vt]
-    _, j = tree.query(P)
-    s = np.einsum("ij,ij->i", Q[j] - P, ghostkit.normals(Gt)[Vt]).reshape(Gt.shape[:2])
+    _, X, _ = ghostkit.Surface(*ghostkit.load(str(tmp_path / "n"))).query(P)
+    s = np.einsum("ij,ij->i", X - P, ghostkit.normals(Gt)[Vt]).reshape(Gt.shape[:2])
     core = s[5:-5, 5:-5]  # the mesh rim has one-sided normals
     assert abs(np.median(core) - shift) < 0.5
     assert np.percentile(np.abs(core - shift), 90) < 1.5
@@ -119,3 +118,49 @@ def test_mask_no_contact(tmp_path):
     assert (M[5:45, 5:35] == 0).all()                         # touched by the neighbour
     assert (M[5:45, 45:75] == 255).all()                      # no neighbour within 4 vx
     assert (M[50:] == 0).all()                                # invalid target nodes
+
+
+def flat_sheet(rows=40, cols=50, step=20.0, z=1000.0, tilt=0.0):
+    r, c = np.mgrid[0:rows, 0:cols].astype(np.float64)
+    return np.stack([1000 + c * step, 1000 + r * step, z + tilt * c * step], -1)
+
+
+@pytest.mark.parametrize("gap", [1, 2, 3, 4, 5, 6, 8])
+@pytest.mark.parametrize("tilt", [0.0, 0.3])
+def test_exact_small_gaps(gap, tilt):
+    """Parallel sheets `gap` vx apart (flat or tilted): every target node reads the true gap. The legacy 4x-densified cloud
+    read a true 4 vx gap as ~4.5 vx, so CONTACT (<= 4 vx) missed truly coincident area."""
+    G = flat_sheet(tilt=tilt)
+    n = np.array([-tilt, 0.0, 1.0]) / np.hypot(tilt, 1.0)
+    H = G + gap * n
+    V = np.ones(G.shape[:2], bool)
+    core = np.zeros_like(V); core[3:-3, 3:-3] = True
+    d, X, rc = ghostkit.Surface(H, V).query(G[core])
+    assert np.allclose(d, gap, atol=1e-6)
+    assert np.allclose(rc, np.argwhere(core), atol=1e-6)        # the closest point is straight across
+
+
+def test_exact_matches_brute_force_on_a_holey_curved_sheet():
+    rng = np.random.default_rng(1)
+    G = curved_sheet(rows=30, cols=36)
+    V = rng.random(G.shape[:2]) > 0.08
+    V[10:14, 10:20] = False
+    S = ghostkit.Surface(G, V)
+    P = G[V][rng.integers(0, V.sum(), 600)] + rng.normal(0, 12, (600, 3))
+    d = S.query(P)[0]
+    A, B, C = (S.X[S.T[:, i]] for i in range(3))
+    Q, _ = ghostkit._closest_on_triangles(P[:, None, :], A[None], B[None], C[None])
+    brute = np.minimum(np.linalg.norm(Q - P[:, None, :], axis=-1).min(1), np.linalg.norm(S.X[None] - P[:, None, :], axis=-1).min(1))
+    assert np.allclose(d, brute, atol=1e-9)
+
+
+@pytest.mark.parametrize("gap,T,masked", [(4.0, 4.0, True), (3.9, 4.0, True), (4.1, 4.0, False), (6.0, 6.0, True)])
+def test_mask_threshold_is_exact(tmp_path, gap, T, masked):
+    """A neighbour exactly `gap` vx away is masked at --mask-contact-vx T iff gap <= T, on every covered node."""
+    G = flat_sheet()
+    write_tifxyz(tmp_path / "t", G)
+    write_tifxyz(tmp_path / "n", G + (0, 0, gap))
+    subprocess.run([sys.executable, "-m", "ghostkit", "--target", str(tmp_path / "t"), "--neighbours", str(tmp_path / "n"),
+                    "--out", str(tmp_path / "o"), "--mask-contact-vx", str(T)], check=True, capture_output=True)
+    M = np.array(Image.open(tmp_path / "o" / "mask_no_contact.tif"))
+    assert (M == (0 if masked else 255)).all()

@@ -16,7 +16,8 @@ Outputs in OUTDIR:
                                 given. CT chunks are streamed into memory, never written to disk. Raw uint8 zarr v2 is read
                                 natively; compressed zarr (e.g. blosc) needs `pip install numcodecs`.
 Conventions: tifxyz grids with x/y/z.tif, scale in meta.json (node step = 1/scale vx), invalid nodes z <= 0 or non-finite.
-Spot = (row, col) in TARGET grid nodes. Distances are 3D nearest points on 4x-densified neighbours (~5 vx node spacing).
+Spot = (row, col) in TARGET grid nodes. Distances are exact 3D distances to the neighbour surface as a triangle mesh (each
+valid grid cell = 2 triangles; versions before 0.3 used a 4x-densified point cloud, which reads small gaps ~0.5 vx too large).
 Design notes: a one-point near-contact is usually two fits crossing, so verdicts use a grid of offsets, not a single point;
 the true node spacing is measured from the mesh, never assumed from meta.json.
 """
@@ -34,9 +35,74 @@ def load(d):
 def normals(G):
     n = np.cross(np.gradient(G, axis=1), np.gradient(G, axis=0)); return n / (np.linalg.norm(n, axis=-1, keepdims=True) + 1e-9)
 
-def dense_tree(G, V, k=4):
+def dense_tree(G, V, k=4):  # legacy (<= 0.2): 4x-densified point cloud; overestimates small gaps. Kept for comparison only.
     Gd = np.stack([zoom(np.where(V, G[..., i], 0), k, order=1) for i in range(3)], -1); Vd = zoom(V.astype(np.uint8), k, order=0) > 0
     P = Gd[Vd].astype(np.float32); return cKDTree(P), P, np.argwhere(Vd) / k
+
+def _closest_on_triangles(P, A, B, C):
+    """Closest point to P on triangle ABC, row-wise (Ericson, Real-Time Collision Detection 5.1.5). Returns the point and its
+    barycentric weights (wa, wb, wc)."""
+    ab, ac = B - A, C - A; ap, bp, cp = P - A, P - B, P - C
+    dot = lambda u, v: np.einsum('...i,...i->...', u, v)
+    d1, d2, d3, d4, d5, d6 = dot(ab, ap), dot(ac, ap), dot(ab, bp), dot(ac, bp), dot(ab, cp), dot(ac, cp)
+    va, vb, vc = d3 * d6 - d5 * d4, d5 * d2 - d1 * d6, d1 * d4 - d3 * d2
+    den = va + vb + vc; den = np.where(np.abs(den) > 1e-12, den, 1e-12)
+    W = np.stack([1 - (vb + vc) / den, vb / den, vc / den], -1)             # interior (the default)
+    done = np.zeros(d1.shape, bool)
+    def put(m, wa, wb, wc):
+        nonlocal done
+        m = m & ~done; W[m] = np.stack([wa, wb, wc], -1)[m]; done |= m
+    one, zero = np.ones_like(d1), np.zeros_like(d1)
+    put((d1 <= 0) & (d2 <= 0), one, zero, zero)                                                    # vertex A
+    put((d3 >= 0) & (d4 <= d3), zero, one, zero)                                                   # vertex B
+    t = d1 / np.where(d1 - d3 != 0, d1 - d3, 1); put((vc <= 0) & (d1 >= 0) & (d3 <= 0), 1 - t, t, zero)   # edge AB
+    put((d6 >= 0) & (d5 <= d6), zero, zero, one)                                                   # vertex C
+    t = d2 / np.where(d2 - d6 != 0, d2 - d6, 1); put((vb <= 0) & (d2 >= 0) & (d6 <= 0), 1 - t, zero, t)   # edge AC
+    e1, e2 = d4 - d3, d5 - d6; t = e1 / np.where(e1 + e2 != 0, e1 + e2, 1)
+    put((va <= 0) & (e1 >= 0) & (e2 >= 0), zero, 1 - t, t)                                          # edge BC
+    X = W[..., :1] * A + W[..., 1:2] * B + W[..., 2:] * C
+    return X, W
+
+class Surface:
+    """A tifxyz surface as a triangle mesh, for EXACT point-to-surface distances (no densifying).
+
+    Each grid cell with 4 valid corners is two triangles; a cell with 3 valid corners is the one triangle they span; a valid
+    node with no triangle counts as a point. query(P) checks every triangle that touches one of the k nearest valid nodes.
+    Returns (distance, closest point xyz, fractional grid (row, col) of that point)."""
+    def __init__(self, G, V, k=8):
+        self.G, self.V, self.k = G, V, k
+        rc = np.argwhere(V); self.rc = rc.astype(np.float64); self.X = G[V].astype(np.float64)
+        I = np.full(V.shape, -1, np.int64); I[V] = np.arange(len(rc))
+        a, b, c, d = I[:-1, :-1], I[:-1, 1:], I[1:, :-1], I[1:, 1:]
+        va, vb, vc, vd = a >= 0, b >= 0, c >= 0, d >= 0
+        T = []
+        full = va & vb & vc & vd
+        T += [np.stack([a[full], b[full], d[full]], -1), np.stack([a[full], d[full], c[full]], -1)]
+        for m, tri in (((~va) & vb & vc & vd, (b, d, c)), (va & (~vb) & vc & vd, (a, d, c)),
+                       (va & vb & (~vc) & vd, (a, b, d)), (va & vb & vc & (~vd), (a, b, c))):
+            T.append(np.stack([t[m] for t in tri], -1))
+        self.T = np.concatenate(T).reshape(-1, 3)
+        node, tri = self.T.ravel(), np.repeat(np.arange(len(self.T)), 3)         # incident triangles per node, padded with -1
+        o = np.argsort(node, kind='stable'); node, tri = node[o], tri[o]
+        start = np.searchsorted(node, np.arange(len(rc))); slot = np.arange(len(node)) - start[node]
+        self.inc = np.full((len(rc), max(int(slot.max()) + 1, 1) if len(node) else 1), -1, np.int64); self.inc[node, slot] = tri
+        self.tree = cKDTree(self.X)
+    def query(self, P, chunk=4000):
+        P = np.asarray(P, np.float64); single = P.ndim == 1; P = P.reshape(-1, 3)
+        k = min(self.k, len(self.X)); dn, jn = self.tree.query(P, k=k)
+        dn, jn = dn.reshape(len(P), -1), jn.reshape(len(P), -1)
+        D, X, RC = dn[:, 0].copy(), self.X[jn[:, 0]].copy(), self.rc[jn[:, 0]].copy()      # nearest node (exact for isolated nodes)
+        for s in range(0, len(P), chunk):
+            e = min(s + chunk, len(P)); cand = self.inc[jn[s:e]].reshape(e - s, -1)
+            ok = cand >= 0
+            if not ok.any(): continue
+            tri = self.T[np.where(ok, cand, 0)]                                       # (n, m, 3) node indices
+            Q, W = _closest_on_triangles(P[s:e, None, :], self.X[tri[..., 0]], self.X[tri[..., 1]], self.X[tri[..., 2]])
+            dist = np.where(ok, np.linalg.norm(Q - P[s:e, None, :], axis=-1), np.inf)
+            i = np.argmin(dist, 1); r = np.arange(e - s); best = dist[r, i]; b = best < D[s:e]
+            D[s:e][b] = best[b]; X[s:e][b] = Q[r, i][b]
+            rcb = np.einsum('nj,njk->nk', W[r, i], self.rc[tri[r, i]]); RC[s:e][b] = rcb[b]
+        return (D[0], X[0], RC[0]) if single else (D, X, RC)
 
 def node_spacing(G, V):
     dx = np.linalg.norm(np.diff(G, axis=1), axis=-1)[V[:, 1:] & V[:, :-1]]; dy = np.linalg.norm(np.diff(G, axis=0), axis=-1)[V[1:] & V[:-1]]
@@ -121,7 +187,7 @@ def batch(root, out, voxel_um=None, contact_vx=4.0, near_vx=15.0, min_patch_mm2=
     order = sorted(names, key=lambda n: W[n]) if wind else names
     trees, rows, patches = {}, [], []
     def tree(n):
-        if n not in trees: trees[n] = dense_tree(*M[n])
+        if n not in trees: trees[n] = Surface(*M[n])
         return trees[n]
     for s in order:
         G, V = M[s]
@@ -137,7 +203,7 @@ def batch(root, out, voxel_um=None, contact_vx=4.0, near_vx=15.0, min_patch_mm2=
         P = G[V]; D = np.full(G.shape[:2], np.inf); Wi = np.full(G.shape[:2], -1)
         pair_masks = {}
         for i, t in enumerate(nb):
-            d, _ = tree(t)[0].query(P); dd = np.full(G.shape[:2], np.inf); dd[V] = d; b = dd < D; D[b] = dd[b]; Wi[b] = i
+            d = tree(t).query(P)[0]; dd = np.full(G.shape[:2], np.inf); dd[V] = d; b = dd < D; D[b] = dd[b]; Wi[b] = i
             pair_masks[t] = (dd <= contact_vx) & V          # coincident with THIS neighbour only (per-pair duplicate share)
         um = um_for(s); sc, sr = node_spacing(G, V); cell_mm2 = sc * sr * (um * 1e-3) ** 2
         v = D[V]; fin = np.isfinite(v); co = (D <= contact_vx) & V; lab, n = label(co, structure=np.ones((3, 3)))
@@ -195,10 +261,10 @@ def main():
     if not (a.target and a.neighbours): ap.error('--target and --neighbours are required (or use --batch DIR)')
     os.makedirs(a.out, exist_ok=True); t0 = time.time()
     G, V = load(a.target); N = normals(G); sp = node_spacing(G, V); P = G[V]
-    NB = {os.path.basename(d.rstrip('/')): load(d) for d in a.neighbours}; T = {k: dense_tree(*v) for k, v in NB.items()}
+    NB = {os.path.basename(d.rstrip('/')): load(d) for d in a.neighbours}; T = {k: Surface(*v) for k, v in NB.items()}
     D = np.full(G.shape[:2], np.inf); S = np.full(G.shape[:2], np.nan); which = np.full(G.shape[:2], -1)
-    for i, (k, (t, Q, _)) in enumerate(T.items()):
-        d, j = t.query(P); s = np.einsum('ij,ij->i', Q[j] - P, N[V]); dd = np.full(G.shape[:2], np.inf); dd[V] = d
+    for i, (k, t) in enumerate(T.items()):
+        d, X, _ = t.query(P); s = np.einsum('ij,ij->i', X - P, N[V]); dd = np.full(G.shape[:2], np.inf); dd[V] = d
         better = dd < D; D[better] = dd[better]; ss = np.full(G.shape[:2], np.nan); ss[V] = s; S[better] = ss[better]; which[better] = i
     v = D[V]; rep = [f'target {a.target}  grid {G.shape[:2]}  measured node spacing cols {sp[0]:.2f} / rows {sp[1]:.2f} vx',
                      f'nearest neighbour: median {np.median(v):.1f} vx; share <= 10 vx {np.mean(v <= 10):.2f}, <= 15 vx {np.mean(v <= 15):.2f}']
@@ -215,21 +281,21 @@ def main():
         except Exception: pass
     for si, s in enumerate(a.spots):
         r, c = map(float, s.split(',')); rep.append(f'\nSPOT {si} target node (r {r:.0f}, c {c:.0f})')
-        for k, (t, Q, idx) in T.items():
+        for k, t in T.items():
             grid = []
             for dr in range(-a.grid, a.grid + 1, a.grid // 3 or 1):
                 for dc in range(-a.grid, a.grid + 1, a.grid // 3 or 1):
                     rr, cc = int(r + dr), int(c + dc)
                     if 0 <= rr < G.shape[0] and 0 <= cc < G.shape[1] and V[rr, cc]:
-                        d, j = t.query(G[rr, cc]); grid.append(float(np.dot(Q[j] - G[rr, cc], N[rr, cc])))
+                        d, X, _ = t.query(G[rr, cc]); grid.append(float(np.dot(X - G[rr, cc], N[rr, cc])))
             g = np.array(grid); med, spread = (np.median(g), np.percentile(g, 90) - np.percentile(g, 10)) if g.size else (np.nan, np.nan)
             verdict = 'CONTACT' if abs(med) < 6 else ('WOBBLY' if spread > 0.5 * abs(med) else 'STABLE')
             rep.append(f'  {k}: signed offset median {med:+.1f} vx, p10-p90 spread {spread:.1f} vx over {g.size} nodes (+-{a.grid} nodes) -> {verdict}')
         if ct:
             tiles = []; P0, ok0 = crop_on(G, V, (r, c), a.crop_nodes); tiles.append(('target', P0, ok0, 0.0))
             p = np.array([map_coordinates(G[..., k], [[r], [c]], order=1)[0] for k in range(3)])
-            for k, (t, Q, idx) in T.items():
-                d, j = t.query(p); G2, V2 = NB[k]; P1, ok1 = crop_on(G2, V2, tuple(idx[j]), a.crop_nodes); tiles.append((k, P1, ok1, d))
+            for k, t in T.items():
+                d, _, rc = t.query(p); G2, V2 = NB[k]; P1, ok1 = crop_on(G2, V2, tuple(rc), a.crop_nodes); tiles.append((k, P1, ok1, d))
             ims = []
             for name, Pp, ok, d in tiles:
                 vals = ct.sample(Pp).astype(np.float32); vals[~ok] = 0; w = vals[ok]

@@ -80,12 +80,12 @@ Measured example: the 18 public PHerc0009B segments on volume 20250521125136 (8.
 The share is per pair and not symmetric: 20250510172639 v 20250511200236 is 45.3 %, so it is not flagged.
 
 Put one volume's segments per folder. A segment published as two meshes (`…um.tifxyz` and `…um-t2.tifxyz`) would match itself, so keep only one of them.
-## Self-test output (fresh virtualenv: `pip install` of this repo, numpy 2.0.2, scipy 1.13.1, Python 3.9)
+## Self-test output (version 0.3, exact distances)
 ```
-shift  +0 vx: measured signed median -0.01, |err| p90 0.28 vx -> PASS
-shift  +4 vx: measured signed median +3.99, |err| p90 0.29 vx -> PASS
-shift +12 vx: measured signed median +11.99, |err| p90 0.32 vx -> PASS
-shift -12 vx: measured signed median -12.00, |err| p90 0.31 vx -> PASS
+shift  +0 vx: measured signed median +0.00, |err| p90 0.00 vx -> PASS
+shift  +4 vx: measured signed median +4.00, |err| p90 0.09 vx -> PASS
+shift +12 vx: measured signed median +11.98, |err| p90 0.31 vx -> PASS
+shift -12 vx: measured signed median -11.99, |err| p90 0.25 vx -> PASS
 SELFTEST PASS
 ```
 
@@ -103,14 +103,16 @@ SELFTEST PASS
 
 | true shift | measured median | p90 abs error |
 |---|---|---|
-| 0 vx | −0.00 | 0.28 |
-| +4 vx | +3.99 | 0.29 |
-| +12 vx | +11.99 | 0.32 |
-| −12 vx | −12.00 | 0.31 |
+| 0 vx | +0.00 | 0.00 |
+| +4 vx | +4.00 | 0.09 |
+| +12 vx | +11.98 | 0.31 |
+| −12 vx | −11.99 | 0.25 |
+
+(The remaining error at ±12 vx is the shifted copy itself: a curved surface moved along its normals is not exactly parallel to the original.)
 
 ## Results on public data
-**PHerc1447 w060 v w058 / w062** (Fig. 1; volume 20250521151220, 8.64 µm). These windings are two apart: median nearest wrap 23.1 vx, 9 % within 15 vx.
-- Spot 0: the nearest point is 3.7 vx, but the offsets around it range from −28 to +16 vx (WOBBLY): two fits crossing. The crack visible there runs through all three wraps; it is physical, not bleed.
+**PHerc1447 w060 v w058 / w062** (Fig. 1; volume 20250521151220, 8.64 µm). These windings are two apart: median nearest wrap 23.2 vx, 9 % within 15 vx.
+- Spot 0: the nearest point is 1.2 vx, but the offsets around it range from −28 to +16 vx (WOBBLY): two fits crossing. The crack visible there runs through all three wraps; it is physical, not bleed.
 - Spot 1: w062 is a STABLE neighbour at +24 vx, with distinct fibre texture on each wrap.
 
 ![PHerc1447 w060](figures/fig1_1447_w060.png)
@@ -119,18 +121,21 @@ SELFTEST PASS
 
 | winding | neighbours tested | nearest-wrap median | within 15 vx | coincident area | patches ≥ 2.5 mm2 | largest |
 |---|---|---|---|---|---|---|
-| w063 | w064 | 19.7 vx | 29 % | 2.00 cm2 (1.9 %) | 17 | 38 mm2 |
-| w064 | w063, w065 | 14.3 vx | 55 % | 6.06 cm2 (5.3 %) | 46 | 62 mm2 |
-| w065 | w064, w066 | 13.4 vx | 63 % | 8.83 cm2 (7.8 %) | 66 | 97 mm2 |
-| w066 | w065 | 16.5 vx | 41 % | 4.90 cm2 (4.3 %) | 42 | 51 mm2 |
+| w063 | w064 | 19.6 vx | 29 % | 2.35 cm2 (2.3 %) | 19 | 41 mm2 |
+| w064 | w063, w065 | 14.2 vx | 56 % | 6.99 cm2 (6.1 %) | 50 | 76 mm2 |
+| w065 | w064, w066 | 13.2 vx | 64 % | 10.12 cm2 (8.9 %) | 78 | 113 mm2 |
+| w066 | w065 | 16.4 vx | 42 % | 5.71 cm2 (5.0 %) | 48 | 74 mm2 |
 
 The edge windings w063 and w066 were tested against one side only, so their figures are lower bounds. (`--batch` reproduces this table; small differences in patch counts come from 8-connected patches and areas from the measured node spacing.)
-Fig. 3 shows one CONTACT spot on w064 (w063 at −0.5 vx, spread 1.5 vx over ±1 mm): the target and w063 crops are nearly identical CT, while w065 (36 vx away) is a different sheet.
+Fig. 3 shows one CONTACT spot on w064 (w063 at −0.4 vx, spread 1.4 vx over ±1 mm): the target and w063 crops are nearly identical CT, while w065 (35 vx away) is a different sheet. (Figures 1-3 were drawn with version 0.2 distances; the numbers in the text are version 0.3.)
 
 ![contact crops](figures/fig3_0172_w064_contact_crops.png)
 
 ## Public-mesh audit (18 Dec 2026)
 ghostkit run over the 116 public winding traces that have a traced neighbouring winding (5 scrolls): **14.4 % of the traced area lies within 4 voxels of an adjacent-winding trace**, and 10 traces are at least 25 % coincident with a neighbour. The auto-grown sets also contain many near-duplicate meshes. Full tables, the per-patch CSV and a figure: [audit/AUDIT.md](audit/AUDIT.md).
+
+## Distances (changed in version 0.3, 19 Dec 2026)
+Distances are exact 3D distances from each target node to the neighbour surface, taken as a triangle mesh (each valid grid cell = two triangles), with the same rule for the signed offset. Versions up to 0.2 measured to a 4× densified point cloud (~5 vx apart), which read small gaps too large (a true 4 vx gap read ~4.5 vx) and, near mesh rims, occasionally too small. Coincident (≤ 4 vx) areas were therefore undercounted: on the PHerc0172 table above by 13-17 % (relative). Known-answer tests: parallel flat and tilted sheets 1-8 vx apart read exactly, and a brute-force search over every triangle agrees on a holey curved sheet (`tests/`).
 
 ## Limits
 - It only sees neighbours that have been traced. An untraced wrap inside the slab is invisible to it.

@@ -66,10 +66,11 @@ def _closest_on_triangles(P, A, B, C):
 class Surface:
     """A tifxyz surface as a triangle mesh, for EXACT point-to-surface distances (no densifying).
 
-    Each grid cell with 4 valid corners is two triangles; a cell with 3 valid corners is the one triangle they span; a valid
-    node with no triangle counts as a point. query(P) checks every triangle that touches one of the k nearest valid nodes.
+    Each grid cell with 4 valid corners is two triangles; a cell with 3 valid corners is the one triangle they span. Triangles
+    with an edge longer than `tear` x the measured node step span a mesh tear and are dropped. A valid node with no triangle
+    counts as a point. query(P) checks every triangle that touches one of the k nearest valid nodes.
     Returns (distance, closest point xyz, fractional grid (row, col) of that point)."""
-    def __init__(self, G, V, k=8):
+    def __init__(self, G, V, k=8, tear=2.0):
         self.G, self.V, self.k = G, V, k
         rc = np.argwhere(V); self.rc = rc.astype(np.float64); self.X = G[V].astype(np.float64)
         I = np.full(V.shape, -1, np.int64); I[V] = np.arange(len(rc))
@@ -81,7 +82,12 @@ class Surface:
         for m, tri in (((~va) & vb & vc & vd, (b, d, c)), (va & (~vb) & vc & vd, (a, d, c)),
                        (va & vb & (~vc) & vd, (a, b, d)), (va & vb & vc & (~vd), (a, b, c))):
             T.append(np.stack([t[m] for t in tri], -1))
-        self.T = np.concatenate(T).reshape(-1, 3)
+        T = np.concatenate(T).reshape(-1, 3)
+        if len(T):                                  # a cell spanning a mesh tear is not surface: drop triangles with an edge > tear x node step
+            step = max(node_spacing(G, V)) if (V[:, 1:] & V[:, :-1]).any() and (V[1:] & V[:-1]).any() else np.inf
+            E = np.stack([np.linalg.norm(self.X[T[:, i]] - self.X[T[:, (i + 1) % 3]], axis=-1) for i in range(3)], -1).max(-1)
+            T = T[E <= tear * step]
+        self.T = T
         node, tri = self.T.ravel(), np.repeat(np.arange(len(self.T)), 3)         # incident triangles per node, padded with -1
         o = np.argsort(node, kind='stable'); node, tri = node[o], tri[o]
         start = np.searchsorted(node, np.arange(len(rc))); slot = np.arange(len(node)) - start[node]

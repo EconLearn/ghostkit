@@ -164,3 +164,14 @@ def test_mask_threshold_is_exact(tmp_path, gap, T, masked):
                     "--out", str(tmp_path / "o"), "--mask-contact-vx", str(T)], check=True, capture_output=True)
     M = np.array(Image.open(tmp_path / "o" / "mask_no_contact.tif"))
     assert (M == (0 if masked else 255)).all()
+
+
+def test_cells_across_a_tear_are_not_surface():
+    """A sheet torn between cols 24 and 25 (the right half moved 60 vx along z): no phantom surface bridges the tear,
+    so a point in the gap is as far as the torn edges, not on a bridging triangle."""
+    G = flat_sheet()
+    G[:, 25:, 2] += 60.0
+    S = ghostkit.Surface(G, np.ones(G.shape[:2], bool))
+    p = np.array([1000 + 24.5 * 20, 1000 + 20 * 20, 1030.0])         # midway across the tear, in its middle
+    d = S.query(p)[0]
+    assert d == pytest.approx(np.hypot(10.0, 30.0), abs=1e-6)       # to the nearest torn edge, not 0 on a bridge

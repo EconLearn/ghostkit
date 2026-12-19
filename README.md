@@ -1,6 +1,6 @@
 # ghostkit
 
-[![CI](https://github.com/EconLearn/ghostkit/actions/workflows/ci.yml/badge.svg)](https://github.com/EconLearn/ghostkit/actions/workflows/ci.yml)
+[![CI](https://github.com/EconLearn/ghostkit/actions/workflows/ci.yml/badge.svg)](https://github.com/EconLearn/ghostkit/actions/workflows/ci.yml) [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/EconLearn/ghostkit/blob/main/examples/quickstart.ipynb)
 
 **Find the neighbouring wraps that can leak into a scroll-surface render, and the places where one sheet was traced twice.**
 
@@ -28,6 +28,8 @@ pip install -r requirements.txt          # numpy, scipy, Pillow (+ numcodecs, op
 ```
 
 ## Quick start (public data, ~25 MB of meshes)
+One click, no install: [examples/quickstart.ipynb](examples/quickstart.ipynb) on Colab (free CPU). It runs the self-test, the batch table and a distance map in about a minute.
+
 ```
 python3 fetch_demo.py                     # 7 public tifxyz meshes into ./data/<scroll>/<scroll>_wNNN
 python3 -m selftest data/PHerc1447/PHerc1447_w060      # known-answer check (or: python3 selftest.py ...)

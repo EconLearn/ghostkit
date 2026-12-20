@@ -238,7 +238,7 @@ Meshes: the `-t2` variant where a segment publishes one (the variant the rest of
 ## Where the overlap is (the top 10 of the 13 traces >= 25 % coincident)
 ![top 10 overlays](top10_overlays.png)
 The overlays were drawn with the version 0.2 distances (before the 19 Dec correction); the same 10 traces are the top 10 with exact distances, and the red areas are slightly larger now.
-Red = nodes within 4 vx of an adjacent-winding trace. PHerc0139 w045 and w046 show the same red pattern and the same uncovered region: most likely one sheet traced twice, with one winding label off by one. PHerc1667 w012 lies within 4 vx of the merged w011 trace over one 25 cm² patch (86 % of w012; median distance 2.6 vx): most likely the same sheet traced twice (w012 and the merged w011). The grey inside it is small holes in that one patch.
+Red = nodes within 4 vx of an adjacent-winding trace. PHerc0139 w045 and w046 show the same red pattern and the same uncovered region: most likely one sheet traced twice, with one winding label off by one. PHerc1667 w012 lies within 4 vx of the merged w011 trace over one 26.5 cm² patch (91 % of w012; median distance 1.2 vx): most likely the same sheet traced twice (w012 and the merged w011). The grey inside it is small holes in that one patch.
 ## Files
 - `patches.csv`: every coincident patch ≥ 2.5 mm² (scroll, volume, segment, winding, neighbour, grid row/col, area, 3D centre in voxels).
 - `fig_coincident_by_winding.png`: coincident % per winding per scroll.

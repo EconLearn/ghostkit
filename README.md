@@ -13,7 +13,7 @@ Surface renders, and 3D-ink predictions viewed around a surface, integrate a sla
 - its ink can show up on the render ("bleed", ghost ink);
 - where two winding traces coincide, the same ink is reported on two windings.
 
-Across the 44 public PHerc0172 windings, the nearest other wrap sits at a median of **13.4 voxels** (8.4-18.6 per trace), and a median **60 %** of each surface is within 15 voxels (28-73 %). A median **7.9 % of each trace coincides with an adjacent one** (1-34 %; see [audit/AUDIT.md](audit/AUDIT.md)). Inside-the-slab is the normal case, so it is worth checking per spot.
+Across the 44 public PHerc0172 windings, the nearest other wrap sits at a median of **13.4 voxels** (8.2-18.5 per trace), and a median **61 %** of each surface is within 15 voxels (29-74 %). A median **8.9 % of each trace coincides with an adjacent one** (1.2-36.5 %; see [audit/AUDIT.md](audit/AUDIT.md)). Inside-the-slab is the normal case, so it is worth checking per spot.
 
 ## Install
 ```
@@ -52,14 +52,14 @@ Point `--batch` at a directory holding one scroll's tifxyz windings named `*wNNN
 ghostkit --batch data/PHerc0172 --voxel-um 7.91 --out out/batch_0172
 ```
 It writes `batch.csv` / `batch.md` (one row per surface: neighbours, area, nearest-wrap median, % within 15 vx, coincident cm2 / %, number of patches >= 2.5 mm2, largest patch) and `patches.csv` (every coincident patch: centroid row / col / xyz, area, which neighbour). "Coincident" = the nearest neighbour within 4 vx; a patch = 8-connected coincident nodes.
-Output on the demo data (measured: 15.8 s, peak memory 2.5 GB):
+Output on the demo data (version 0.3, measured 20 Dec 2026: 26.5 s, peak memory 1.1 GB):
 
 | segment | winding | neighbours | area_cm2 | nearest_median_vx | pct_within15 | coinc_cm2 | coinc_pct | n_patches | largest_mm2 |
 |---|---|---|---|---|---|---|---|---|---|
-| PHerc0172_w063 | 63 | 64 | 102.94 | 19.7 | 28.7 | 2.004 | 1.95 | 19 | 38.55 |
-| PHerc0172_w064 | 64 | 63 65 | 114.85 | 14.3 | 55.0 | 6.062 | 5.28 | 46 | 62.53 |
-| PHerc0172_w065 | 65 | 64 66 | 113.87 | 13.4 | 62.7 | 8.835 | 7.76 | 64 | 98.53 |
-| PHerc0172_w066 | 66 | 65 | 113.66 | 16.5 | 40.9 | 4.915 | 4.32 | 41 | 53.39 |
+| PHerc0172_w063 | 63 | 64 | 102.94 | 19.6 | 29.4 | 2.348 | 2.28 | 19 | 41.49 |
+| PHerc0172_w064 | 64 | 63 65 | 114.85 | 14.2 | 55.9 | 6.988 | 6.08 | 50 | 75.9 |
+| PHerc0172_w065 | 65 | 64 66 | 113.87 | 13.2 | 63.6 | 10.115 | 8.88 | 78 | 113.41 |
+| PHerc0172_w066 | 66 | 65 | 113.66 | 16.4 | 41.7 | 5.709 | 5.02 | 48 | 73.71 |
 
 w063 and w066 sit at the edges of this 4-winding demo, so they are compared with one side only (lower bounds). With all of 0172's public windings present, their other neighbours are included too.
 
@@ -69,15 +69,16 @@ Every row also names the neighbour that shares the most coincident patch area wi
 ```
 ghostkit --batch <folder of one volume's tifxyz segments> --voxel-um 8.64 --out out/dedupe
 ```
-Measured example: the 18 public PHerc0009B segments on volume 20250521125136 (8.64 µm; one mesh per segment, not the `-t2` variants), about 13 min on a laptop CPU. 3 of 18 are flagged:
+Measured example: the 18 public PHerc0009B segments on volume 20250521125136 (8.64 µm; one mesh per segment, not the `-t2` variants). With version 0.3 exact distances, 4 of 18 are flagged (from [audit/AUDIT.md](audit/AUDIT.md); the run took about 13 min on a laptop CPU with version 0.2, which flagged 3):
 
 | segment | dup_of | dup_pct |
 |---|---|---|
-| 20250511200236 | 20250510172639 | 57.6 |
-| 20250919131352-auto_grown_20250919061352722_inp_hr | 20250919132115-auto_grown_20250919062115592_inp_hr | 55.6 |
-| 20250919124917-auto_grown_20250919054917419_inp_hr | 20250919135433-auto_grown_20250919065433578_inp_hr | 52.0 |
+| 20250511200236 | 20250510172639 | 63.1 |
+| 20250919131352-auto_grown_20250919061352722_inp_hr | 20250919132115-auto_grown_20250919062115592_inp_hr | 57.1 |
+| 20250919124917-auto_grown_20250919054917419_inp_hr | 20250919135433-auto_grown_20250919065433578_inp_hr | 53.0 |
+| 20250919132115-auto_grown_20250919062115592_inp_hr | 20250919131352-auto_grown_20250919061352722_inp_hr | 50.3 |
 
-The share is per pair and not symmetric: 20250510172639 v 20250511200236 is 45.3 %, so it is not flagged.
+The share is per pair and not symmetric, because each mesh's shared area is divided by its own area (2524 v 2882 mm² for the two auto-grown meshes above).
 
 Put one volume's segments per folder. A segment published as two meshes (`…um.tifxyz` and `…um-t2.tifxyz`) would match itself, so keep only one of them.
 ## Self-test output (version 0.3, exact distances)
@@ -135,7 +136,7 @@ Fig. 3 shows one CONTACT spot on w064 (w063 at −0.4 vx, spread 1.4 vx over ±1
 ghostkit run over the 116 public winding traces that have a traced neighbouring winding (5 scrolls): **15.9 % of the traced area lies within 4 voxels of an adjacent-winding trace**, and 13 traces are at least 25 % coincident with a neighbour. (Corrected 19 Dec with exact distances; the 18 Dec version said 14.4 % and 10 traces.) The auto-grown sets also contain many near-duplicate meshes. Full tables, the per-patch CSV and a figure: [audit/AUDIT.md](audit/AUDIT.md).
 
 ## Distances (changed in version 0.3, 19 Dec 2026)
-Distances are exact 3D distances from each target node to the neighbour surface, taken as a triangle mesh (each valid grid cell = two triangles; triangles with an edge longer than 2× the measured node step span a mesh tear and are left out), with the same rule for the signed offset. Versions up to 0.2 measured to a 4× densified point cloud (~5 vx apart), which read small gaps too large (a true 4 vx gap read ~4.5 vx) and, near mesh rims, occasionally too small. Coincident (≤ 4 vx) areas were therefore undercounted: on the PHerc0172 table above by 13-17 % (relative). Known-answer tests: parallel flat and tilted sheets 1-8 vx apart read exactly, and a brute-force search over every triangle agrees on a holey curved sheet (`tests/`).
+Distances are exact 3D distances from each target node to the neighbour surface, taken as a triangle mesh (each valid grid cell = two triangles; triangles with an edge longer than 2× the measured node step span a mesh tear and are left out), with the same rule for the signed offset. Versions up to 0.2 measured to a 4× densified point cloud (~5 vx apart), which read small gaps too large (a true 4 vx gap read ~4.5 vx) and, near mesh rims, occasionally too small. Coincident (≤ 4 vx) areas were therefore undercounted: on the PHerc0172 table above by 14-17 % (relative). Known-answer tests: parallel flat and tilted sheets 1-8 vx apart read exactly, and a brute-force search over every triangle agrees on a holey curved sheet (`tests/`).
 
 ## Limits
 - It only sees neighbours that have been traced. An untraced wrap inside the slab is invisible to it.

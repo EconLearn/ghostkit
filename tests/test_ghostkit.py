@@ -175,3 +175,9 @@ def test_cells_across_a_tear_are_not_surface():
     p = np.array([1000 + 24.5 * 20, 1000 + 20 * 20, 1030.0])         # midway across the tear, in its middle
     d = S.query(p)[0]
     assert d == pytest.approx(np.hypot(10.0, 30.0), abs=1e-6)       # to the nearest torn edge, not 0 on a bridge
+
+
+def test_empty_query():
+    S = ghostkit.Surface(flat_sheet(), np.ones((40, 50), bool))
+    d, X, rc = S.query(np.zeros((0, 3)))
+    assert d.shape == (0,) and X.shape == (0, 3) and rc.shape == (0, 2)

@@ -95,6 +95,7 @@ class Surface:
         self.tree = cKDTree(self.X)
     def query(self, P, chunk=4000):
         P = np.asarray(P, np.float64); single = P.ndim == 1; P = P.reshape(-1, 3)
+        if not len(P): return np.zeros(0), np.zeros((0, 3)), np.zeros((0, 2))
         k = min(self.k, len(self.X)); dn, jn = self.tree.query(P, k=k)
         dn, jn = dn.reshape(len(P), -1), jn.reshape(len(P), -1)
         D, X, RC = dn[:, 0].copy(), self.X[jn[:, 0]].copy(), self.rc[jn[:, 0]].copy()      # nearest node (exact for isolated nodes)

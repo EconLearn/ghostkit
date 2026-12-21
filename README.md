@@ -16,35 +16,43 @@ Surface renders, and 3D-ink predictions viewed around a surface, integrate a sla
 Across the 44 public PHerc0172 windings, the nearest other wrap sits at a median of **13.4 voxels** (8.2-18.5 per trace), and a median **61 %** of each surface is within 15 voxels (29-74 %). A median **8.9 % of each trace coincides with an adjacent one** (1.2-36.5 %; see [audit/AUDIT.md](audit/AUDIT.md)). Inside-the-slab is the normal case, so it is worth checking per spot.
 
 ## Install
+Python 3.9 or newer, on Linux or macOS. The clone also holds the demo script used below:
 ```
-pip install git+https://github.com/EconLearn/ghostkit            # gives the `ghostkit` command
-pip install "ghostkit[ct] @ git+https://github.com/EconLearn/ghostkit"   # + numcodecs, for compressed CT volumes
+git clone https://github.com/EconLearn/ghostkit
+cd ghostkit
+python3 -m venv .venv
+. .venv/bin/activate
+pip install ".[ct]"
+ghostkit-selftest
 ```
-Or from a clone (`python3 ghostkit.py ...` keeps working):
+This gives the `ghostkit` and `ghostkit-selftest` commands. The self-test needs no data and ends with `SELFTEST PASS`. `[ct]` adds numcodecs, which most public CT volumes need for the CT crops.
+
+To install the commands only, without the demo:
 ```
-git clone https://github.com/EconLearn/ghostkit && cd ghostkit
-python3 -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt          # numpy, scipy, Pillow (+ numcodecs, optional)
+pip install "ghostkit[ct] @ git+https://github.com/EconLearn/ghostkit"
 ```
 
 ## Quick start (public data, ~25 MB of meshes)
 One click, no install: [examples/quickstart.ipynb](examples/quickstart.ipynb) on Colab (free CPU). It runs the self-test, the batch table and a distance map in about a minute.
 
+Run these inside the clone. First, download 7 public tifxyz meshes into `./data/<scroll>/<scroll>_wNNN` and run the known-answer check on a real one:
 ```
-python3 fetch_demo.py                     # 7 public tifxyz meshes into ./data/<scroll>/<scroll>_wNNN
-python3 -m selftest data/PHerc1447/PHerc1447_w060      # known-answer check (or: python3 selftest.py ...)
-
-# PHerc1447 w060 against its neighbouring windings, with same-spot CT crops (raw uint8 zarr)
+python3 fetch_demo.py
+ghostkit-selftest data/PHerc1447/PHerc1447_w060
+```
+PHerc1447 w060 against its neighbouring windings, with same-spot CT crops:
+```
 ghostkit --target data/PHerc1447/PHerc1447_w060 --neighbours data/PHerc1447/PHerc1447_w058 data/PHerc1447/PHerc1447_w062 \
   --out out/1447_w060 --spots 152,228 114,150 \
   --ct https://vesuvius-challenge-open-data.s3.amazonaws.com/PHerc1447/volumes/20250521151220-8.640um-1.2m-116keV-masked.zarr --level 1
-
-# PHerc0172 w064: duplicate-trace / contact patches (this CT volume is blosc-compressed: needs numcodecs)
+```
+PHerc0172 w064, where one sheet was partly traced twice (this CT volume is compressed, so it needs the `[ct]` install):
+```
 ghostkit --target data/PHerc0172/PHerc0172_w064 --neighbours data/PHerc0172/PHerc0172_w063 data/PHerc0172/PHerc0172_w065 \
   --out out/0172_w064 --spots 427,115 \
   --ct https://vesuvius-challenge-open-data.s3.amazonaws.com/PHerc0172/volumes/20241024131838-7.910um-53keV-masked.zarr --level 1
 ```
-Measured runtimes on a laptop CPU: distance map 1-5 s per ~100 cm2 surface; 11-12 s with CT crops (13-25 chunks streamed into memory, nothing written to disk).
+Each run ends with a line naming the files it wrote; `dist_map.png` and `spot_0.png` are the ones to open first. Measured runtimes on an idle laptop CPU: distance map 1-5 s per ~100 cm2 surface; 11-12 s with CT crops (13-25 chunks streamed into memory, nothing written to disk). Peak memory is about 0.8 GB for the PHerc0172 run.
 
 ## Batch: a whole directory of windings
 Point `--batch` at a directory holding one scroll's tifxyz windings named `*wNNN*`. Each winding is compared with the windings at ±1 (or ±2 when the scroll publishes only every other winding). Folders without winding labels are compared with every surface whose bounding box overlaps.
@@ -81,12 +89,12 @@ Measured example: the 18 public PHerc0009B segments on volume 20250521125136 (8.
 The share is per pair and not symmetric, because each mesh's shared area is divided by its own area (2524 v 2882 mm² for the two auto-grown meshes above).
 
 Put one volume's segments per folder. A segment published as two meshes (`…um.tifxyz` and `…um-t2.tifxyz`) would match itself, so keep only one of them.
-## Self-test output (version 0.3, exact distances)
+## Self-test output (`ghostkit-selftest data/PHerc1447/PHerc1447_w060`, version 0.3, exact distances)
 ```
 shift  +0 vx: measured signed median +0.00, |err| p90 0.00 vx -> PASS
 shift  +4 vx: measured signed median +4.00, |err| p90 0.09 vx -> PASS
-shift +12 vx: measured signed median +11.98, |err| p90 0.31 vx -> PASS
-shift -12 vx: measured signed median -11.99, |err| p90 0.25 vx -> PASS
+shift +12 vx: measured signed median +11.99, |err| p90 0.29 vx -> PASS
+shift -12 vx: measured signed median -11.99, |err| p90 0.24 vx -> PASS
 SELFTEST PASS
 ```
 
@@ -100,14 +108,14 @@ SELFTEST PASS
 4. **`spot_<i>.png`**: raw CT sampled on each surface at the 3D-nearest point to the spot (~4 mm crops), if `--ct` is given.
 
 ## Known-answer self-test
-`selftest.py` builds synthetic neighbours by shifting the target along its own normal by a known amount, then checks that ghostkit recovers it (mesh rim excluded). Measured on PHerc1447 w060:
+`ghostkit-selftest` builds synthetic neighbours by shifting the target along its own normal by a known amount, then checks that ghostkit recovers it (mesh rim excluded). Measured on PHerc1447 w060:
 
 | true shift | measured median | p90 abs error |
 |---|---|---|
 | 0 vx | +0.00 | 0.00 |
 | +4 vx | +4.00 | 0.09 |
-| +12 vx | +11.98 | 0.31 |
-| −12 vx | −11.99 | 0.25 |
+| +12 vx | +11.99 | 0.29 |
+| −12 vx | −11.99 | 0.24 |
 
 (The remaining error at ±12 vx is the shifted copy itself: a curved surface moved along its normals is not exactly parallel to the original.)
 

@@ -1,5 +1,5 @@
 numpy
 scipy
 Pillow
-# optional, only for compressed CT volumes (same-spot crops):
-# numcodecs
+# for --ct on compressed CT volumes (most public ones):
+numcodecs

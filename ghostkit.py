@@ -28,6 +28,8 @@ from scipy.ndimage import zoom, map_coordinates
 from scipy.spatial import cKDTree
 
 def load(d):
+    miss = [f'{c}.tif' for c in 'xyz' if not os.path.isfile(f'{d}/{c}.tif')]
+    if miss: raise SystemExit(f'{d}: not a tifxyz folder (missing {", ".join(miss)}). Check the path; the demo meshes come from fetch_demo.py.')
     G = np.stack([np.array(Image.open(f'{d}/{c}.tif')).astype(np.float64) for c in 'xyz'], -1)
     V = (G[..., 2] > 0) & np.isfinite(G).all(-1)
     return G, V
@@ -124,7 +126,7 @@ class CT:
         self.codec = None
         if a['compressor'] is not None:
             try: import numcodecs; self.codec = numcodecs.get_codec(a['compressor'])
-            except ImportError: raise SystemExit('this zarr is compressed (%s): pip install numcodecs' % a['compressor'].get('id'))
+            except ImportError: raise SystemExit('this CT volume is compressed (%s): run `pip install numcodecs`, then repeat the command (or leave out --ct)' % a['compressor'].get('id'))
         self.sep = a.get('dimension_separator', '.') or '.'
         self.shape, self.ch, self.cache = a['shape'], a['chunks'][0], {}
     def _chunk(self, k):
@@ -257,16 +259,19 @@ def batch(root, out, voxel_um=None, contact_vx=4.0, near_vx=15.0, min_patch_mm2=
 
 def main():
     ap = argparse.ArgumentParser(description='Neighbour-wrap ghost / duplicate-trace check for tifxyz surfaces.')
-    ap.add_argument('--target'); ap.add_argument('--neighbours', nargs='+')
-    ap.add_argument('--out', required=True); ap.add_argument('--spots', nargs='*', default=[]); ap.add_argument('--grid', type=int, default=5)
-    ap.add_argument('--ct'); ap.add_argument('--level', type=int, default=1); ap.add_argument('--crop_nodes', type=int, default=12)
+    ap.add_argument('--target', metavar='DIR', help='tifxyz folder (x.tif, y.tif, z.tif) of the surface to check')
+    ap.add_argument('--neighbours', nargs='+', metavar='DIR', help='tifxyz folders of the neighbouring windings')
+    ap.add_argument('--out', required=True, metavar='DIR', help='output folder (created if needed)')
+    ap.add_argument('--spots', nargs='*', default=[], metavar='ROW,COL', help='target grid nodes to look at closely'); ap.add_argument('--grid', type=int, default=5, help='spot verdicts use a +-GRID node neighbourhood (default 5)')
+    ap.add_argument('--ct', metavar='ZARR_URL', help='CT volume the surfaces were traced on: adds same-spot CT crops for --spots'); ap.add_argument('--level', type=int, default=1, help='zarr pyramid level for --ct (default 1 = half resolution)')
+    ap.add_argument('--crop_nodes', type=int, default=12, help='half-width of a CT crop in grid nodes (default 12)')
     ap.add_argument('--batch', metavar='DIR', help='table for every tifxyz folder in DIR (adjacent windings by wNNN name, else bbox overlap)')
     ap.add_argument('--voxel-um', type=float, help='voxel size in um for areas (batch mode), if meta.json lacks it')
     ap.add_argument('--mask-contact-vx', type=float, metavar='T', help='also write mask_no_contact.tif: 255 where the node is valid and no other trace is within T voxels, else 0 (same grid as x.tif, so it can serve as a tifxyz mask.tif that excludes coincident regions)')
     a = ap.parse_args()
     if a.batch: batch(a.batch, a.out, a.voxel_um); return
     if not (a.target and a.neighbours): ap.error('--target and --neighbours are required (or use --batch DIR)')
-    os.makedirs(a.out, exist_ok=True); t0 = time.time()
+    t0 = time.time(); ct = CT(a.ct, a.level) if a.ct else None        # opened first, so a bad URL or a missing codec fails at once
     G, V = load(a.target); N = normals(G); sp = node_spacing(G, V); P = G[V]
     NB = {os.path.basename(d.rstrip('/')): load(d) for d in a.neighbours}; T = {k: Surface(*v) for k, v in NB.items()}
     D = np.full(G.shape[:2], np.inf); S = np.full(G.shape[:2], np.nan); which = np.full(G.shape[:2], -1)
@@ -275,13 +280,13 @@ def main():
         better = dd < D; D[better] = dd[better]; ss = np.full(G.shape[:2], np.nan); ss[V] = s; S[better] = ss[better]; which[better] = i
     v = D[V]; rep = [f'target {a.target}  grid {G.shape[:2]}  measured node spacing cols {sp[0]:.2f} / rows {sp[1]:.2f} vx',
                      f'nearest neighbour: median {np.median(v):.1f} vx; share <= 10 vx {np.mean(v <= 10):.2f}, <= 15 vx {np.mean(v <= 15):.2f}']
+    os.makedirs(a.out, exist_ok=True)
     np.savez_compressed(f'{a.out}/dist_map.npz', dist_vx=D.astype(np.float32), signed_vx=S.astype(np.float32), nearest=which, neighbours=list(NB))
     img = np.clip(D / 40 * 255, 0, 255); img[~V] = 0; Image.fromarray(img.astype(np.uint8)).resize((G.shape[1] * 3, G.shape[0] * 3), Image.NEAREST).save(f'{a.out}/dist_map.png')
     if a.mask_contact_vx is not None:
         M = (V & ~(D <= a.mask_contact_vx)).astype(np.uint8) * 255
         Image.fromarray(M).save(f'{a.out}/mask_no_contact.tif')
         print(f'mask_no_contact.tif: {int((M > 0).sum())} of {int(V.sum())} valid nodes kept ({100 * (1 - (M > 0).sum() / max(V.sum(), 1)):.1f} % within {a.mask_contact_vx:g} vx of another trace)')
-    ct = CT(a.ct, a.level) if a.ct else None
     F = ImageFont.load_default()
     for fp in ('/System/Library/Fonts/Supplemental/Arial.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 'C:/Windows/Fonts/arial.ttf'):
         try: F = ImageFont.truetype(fp, 16); break
@@ -311,6 +316,6 @@ def main():
                 dr.ellipse([132, 132, 148, 148], outline=(255, 60, 60), width=2); dr.text((4, 3), name, fill=(255, 255, 0), font=F); dr.text((4, 260), f'{d:.0f} vx from target', fill=(255, 255, 0), font=F); ims.append(im)
             out = Image.new('RGB', (280 * len(ims), 280), 'white'); [out.paste(m, (280 * i, 0)) for i, m in enumerate(ims)]; out.save(f'{a.out}/spot_{si}.png')
     rep.append(f'\nruntime {time.time() - t0:.0f} s; CT chunks streamed {len(ct.cache) if ct else 0} (memory only)')
-    open(f'{a.out}/spots.txt', 'w').write('\n'.join(rep)); print('\n'.join(rep))
+    open(f'{a.out}/spots.txt', 'w').write('\n'.join(rep)); print('\n'.join(rep)); print(f'wrote {a.out}/: ' + ', '.join(sorted(os.listdir(a.out))))
 
 if __name__ == '__main__': main()

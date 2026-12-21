@@ -16,6 +16,7 @@ ct = ["numcodecs>=0.11"]   # compressed CT volumes for same-spot crops
 
 [project.scripts]
 ghostkit = "ghostkit:main"
+ghostkit-selftest = "ghostkit_selftest:main"
 
 [tool.setuptools]
-py-modules = ["ghostkit", "selftest"]
+py-modules = ["ghostkit", "ghostkit_selftest"]
